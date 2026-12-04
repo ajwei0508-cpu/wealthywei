@@ -26,3 +26,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
   - **역할 분리 및 직관적 동선 구축**: 메인 페이지에서 카드가 펼쳐졌을 때(`#skt-bento-grid`) 클릭 시 각 질환별 상세페이지(`director`, `chuna`, `growth`, `diet-zero`, `hairloss`, `gongjindan`, `prostate`)로 직통 연결하고, 모든 3D 인체모형은 통합 의학정보 페이지(`body-explorer.html` / `/body-explorer/`)로 통합 구성.
   - **UI 클린 정리**: 메인 상단 비교 메뉴(`수정 전·후 비교 보기`, `수정 전 페이지(3001)`) 삭제, 상세페이지 내 `B/A 스캔 크게보기`, 모든 `이미지 크게 보기` 버튼/클릭 확대, 모든 질환의 `원장 임상 노트` 도슨트 박스 삭제 완료.
   - **카페24 워드프레스 실서버(`https://www.bareunhaniwon.com/`) 원클릭 배포(`deploy-cafe24.js`)** 및 GitHub `origin main` 최신 동기화 완료. 상세 인수인계 내역은 `D:\bareun-homepage\HANDOFF_LATEST.md`에 기록되어 있습니다.
+
+# 🚨 이미지 생성 · 유료 API 과금 원천 차단 절대 규칙 (2026-12-05 · 영구 적용)
+1. **에이전트 작업 시 모든 이미지 생성·교체·업그레이드는 반드시 Antigravity 내장 `image-generator` 도구만 사용 (비용 0원)**:
+   - 홈페이지·상세페이지·블로그·스튜디오 등 어떤 프로젝트에서든 이미지를 생성/수정할 때 **절대 사용자의 개인 유료 API 키(`GEMINI_API_KEY`, `googleApiKey`, `falKey`, `OPENAI_API_KEY`, `settings.json`, `.env.local` 등)를 스크립트(Node/Python/curl)로 직접 호출하지 말 것**.
+   - 특히 `gemini-3-pro-image`, `gemini-nano-banana-2.1`, `gemini-2.5-flash-image`, `imagen-*`, `fal-ai/*` 등 유료 이미지 생성 엔드포인트를 배치 스크립트로 돌리는 행위를 **전면 금지**함.
+2. **예외 조항 (사전 경고 + 명시적 승인 필수)**:
+   - 사용자가 직접 "내 유료 Gemini API 키로 생성해줘"라고 명시적으로 요청하거나, 내장 `image-generator`로 절대 불가능한 작업이어서 유료 API 호출이 불가피한 경우에만 **호출 전 예상 횟수·사용 모델·예상 비용을 먼저 안내하고 사용자의 명시적 승인을 받은 뒤에만 실행**할 것.
+   - `HTTP 429`(한도 초과) 또는 `HTTP 402`(잔액 부족) 발생 시 폴백 모델로 연쇄 재시도하지 말고 **즉시 중단**할 것.
