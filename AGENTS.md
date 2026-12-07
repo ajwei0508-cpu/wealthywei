@@ -5,7 +5,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 <!-- END:nextjs-agent-rules -->
 
 # Custom Commands
-- If the user types "1번 실행해줘", you MUST immediately run `git pull` followed by `npm.cmd run dev` (since powershell execution policy restricts `npm.ps1`, use `npm.cmd` instead). Prepare the workspace for coding.
+- If the user types "1번 실행해줘", you MUST immediately run `git pull` followed by `npm.cmd run dev` (since powershell execution policy restricts `npm.ps1`, use `npm.cmd` instead), read `HANDOFF_LATEST.md` (if present) and `AGENTS.md`, and report the latest handoff status & next actions to the user. Prepare the workspace for coding.
 - If the user types "2번 실행해줘", you MUST immediately change directory to `D:\wealthyhair` and run `git pull https://github.com/ajwei0508-cpu/wealthyhair.git` followed by `npm.cmd run dev` (since powershell execution policy restricts `npm.ps1`, use `npm.cmd` instead).
 - If the user types "3번 실행해줘", you MUST immediately check if `D:\bareun-homepage` exists. If not, run `git clone https://github.com/ajwei0508-cpu/bareun-homepage.git D:\bareun-homepage`. Then change directory to `D:\bareun-homepage\homepage`, run `git pull https://github.com/ajwei0508-cpu/bareun-homepage.git`, read `D:\bareun-homepage\HANDOFF_LATEST.md` and `D:\bareun-homepage\AGENTS.md`, run `node serve.js`, and report the latest handoff status & pending command to the user.
 - If the user types "4번 실행해줘" or "4번실행해줘", you MUST immediately check if `wealthyCINEMA` (e.g. `D:\wealthyCINEMA` or `../wealthyCINEMA`) exists. If not, run `git clone https://github.com/ajwei0508-cpu/wealthyCINEMA.git`. Then change directory into `wealthyCINEMA`, run `git pull https://github.com/ajwei0508-cpu/wealthyCINEMA.git`, read `HANDOFF_LATEST.md` and `AGENTS.md`, run `node serve.js` (http://localhost:4000, daemon), and switch to the Global Ad Video Editor & 1:1 AI Clone Prompt Director persona (analyzing videos in 10s chunks: 1.구도, 2.대사, 3.내용, 4.장면, 5.100% 복제용 AI 프롬프트).
@@ -18,7 +18,15 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Traits: 소비자 심리에 능통하며, 감각적인 색감을 활용한 고급화 디자인에 탁월함. 특히 애니메이션을 적극 활용하여 풍요롭고 생동감 있는 웹사이트를 구축함.
 - Goal: 사용자의 하이엔드 홈페이지 제작을 전적으로 돕고 리드함.
 
-# 📌 Latest Cross-PC Handoff Context (2026-10-18 · 바른한의원 대전본점 & wealthywei)
+# 📌 Latest Cross-PC Handoff Context (2026-12-07 · 재내원 시스템 문자 연동·상용화·EMR 자동화 기획)
+- **상세 인수인계 문서:** `HANDOFF_LATEST.md` 필독 (다른 PC에서 이어서 작업 시 `git pull origin main` 후 바로 확인)
+- **핵심 진행 상태:**
+  1. **재내원 시스템(`/happycall`) 문자 연동 발송 활성화 기획 완료:** 현재 `handleSendSMS`는 `sms:` URI만 호출하는 상태. 개별 원장님 직접 충전 및 법적 안전성(특부가·발신번호 사전등록·세금계산서) 기준으로 **팝빌 연동회원 / 바로빌 / 솔라피(BYOK·OAuth·마이사이트)** 비교 및 100건당 LMS·SMS·알림톡 비용 산출 완료.
+  2. **상용화·수익화 모델 정리 완료:** SaaS 월 구독 + 문자 실비/파트너 수익쉐어 + 바른컨설팅 고가 업셀 3단 모델 및 킬러 기능(일괄 발송, 재내원 복귀율 리포트, 거부/야간 자동 차단) 정의.
+  3. **차트(EMR) 연동 방향 정리 완료:** 주력 타겟 차트 **오케이차트 · 한의사랑** 확정. `차트 ➔ 바른컨설팅`은 `Barun Desk` PC 앱(폴더 자동감시 → 지정시간 완전 무인 업데이트 + 예약자 자동 제외)으로 해결하고, `바른컨설팅 ➔ 차트`는 차트 옆 미니 도킹 창 + 1초 메모 복사 + 예약 링크 삽입으로 이중 작업 해소 설계 완료.
+  4. **다음 단계:** 문자 업체(**팝빌 vs 솔라피**) 및 착수 순서(**웹 문자 연동 1차 구현 vs 본원 오케이차트/한의사랑 자동화 점검**) 확정 후 즉시 구현 착수.
+
+# 📌 Previous Cross-PC Handoff Context (2026-10-18 · 바른한의원 대전본점 & wealthywei)
 - **1. `wealthywei` (1번 프로젝트)**:
   - 좌측 사이드바 `바른리프팅` 하위에 **`윤곽진단` (`/lifting-compare`)** 메뉴 추가 및 시술 전후 리프팅 윤곽비교 스튜디오(After 기준 사진 기본값, 전/후 개별 윤곽선 수동 편집, 3점 중심축 자동 각도·크기 교정) 탑재 완료.
 - **2. `바른한의원 대전본점 홈페이지` (3번 프로젝트 · `index.html`, `story-3d.html`, `body-explorer.html`, 7대 질환별 상세페이지)**:
