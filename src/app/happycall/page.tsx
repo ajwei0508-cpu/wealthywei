@@ -32,8 +32,21 @@ import {
   Check
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Patient, CallLog } from '@/types/happycall';
+import {
+  Patient,
+  CallLog,
+  SmsConfigPublic,
+  SolapiBalanceInfo,
+  RevisitRecoveryReport,
+  SmsSendLog,
+  BarunDeskStatus,
+} from '@/types/happycall';
 import { DEFAULT_TEMPLATES, CARRYOVER_TEMPLATES, replaceTemplate } from '@/lib/happycallTemplates';
+import { calcClientSmsBytes, buildChartMemoSnippet } from '@/lib/happycallSmsUtils';
+import HappyCallProBar from '@/components/happycall/HappyCallProBar';
+import SmsSettingsAndReportModal from '@/components/happycall/SmsSettingsAndReportModal';
+import BatchSmsModal from '@/components/happycall/BatchSmsModal';
+import BarunDeskModal from '@/components/happycall/BarunDeskModal';
 import * as XLSX from 'xlsx';
 
 
@@ -84,6 +97,53 @@ export default function HappyCallDashboard() {
   const [selectedPatientIds, setSelectedPatientIds] = useState<string[]>([]);
   const [isBatchSubmitting, setIsBatchSubmitting] = useState(false);
   const hasRestoredChecksRef = React.useRef(false);
+
+  // Pro Stage 1 State: Solapi SMS, Recovery Report, Barun Desk Folder Sync & Reservations
+  const [smsConfig, setSmsConfig] = useState<SmsConfigPublic | null>(null);
+  const [smsBalance, setSmsBalance] = useState<SolapiBalanceInfo | null>(null);
+  const [smsReport, setSmsReport] = useState<RevisitRecoveryReport | null>(null);
+  const [recentSmsLogs, setRecentSmsLogs] = useState<SmsSendLog[]>([]);
+  const [canEditSmsConfig, setCanEditSmsConfig] = useState(false);
+  const [deskStatus, setDeskStatus] = useState<BarunDeskStatus | null>(null);
+  const [canManageDeskToken, setCanManageDeskToken] = useState(false);
+  const [refreshingProData, setRefreshingProData] = useState(false);
+  const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
+  const [smsModalTab, setSmsModalTab] = useState<'settings' | 'report'>('settings');
+  const [isBatchSmsModalOpen, setIsBatchSmsModalOpen] = useState(false);
+  const [isDeskModalOpen, setIsDeskModalOpen] = useState(false);
+  const [hideReserved, setHideReserved] = useState(true);
+  const [singleSendMode, setSingleSendMode] = useState<'dry-run' | 'live'>('dry-run');
+  const [isSendingSingleSms, setIsSendingSingleSms] = useState(false);
+
+  const fetchProData = async () => {
+    setRefreshingProData(true);
+    try {
+      const [smsRes, syncRes] = await Promise.all([
+        fetch('/api/happycall/sms/config'),
+        fetch('/api/happycall/sync'),
+      ]);
+      if (smsRes.ok) {
+        const d = await smsRes.json();
+        setSmsConfig(d.config || null);
+        setSmsBalance(d.balance || null);
+        setSmsReport(d.report || null);
+        setRecentSmsLogs(d.recentLogs || []);
+        setCanEditSmsConfig(Boolean(d.canEditConfig));
+        if (d.config) {
+          setSingleSendMode(d.config.dryRunDefault === false && d.config.configured ? 'live' : 'dry-run');
+        }
+      }
+      if (syncRes.ok) {
+        const s = await syncRes.json();
+        setDeskStatus(s.status || null);
+        setCanManageDeskToken(Boolean(s.canManageToken));
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setRefreshingProData(false);
+    }
+  };
 
   // 오늘 날짜 및 계정 기반 안전 저장소 키 (브라우저 종료시 복원용)
   const getTodayStorageKey = () => {
@@ -346,6 +406,7 @@ export default function HappyCallDashboard() {
       } catch (e) {}
       fetchTargets(initialMode, initialClosed);
       fetchUploadHistory();
+      fetchProData();
     }
   }, [status]);
 
@@ -369,11 +430,18 @@ export default function HappyCallDashboard() {
   const staffName = (session?.user as any)?.realName || session?.user?.name || '';
   const userRole = (session?.user as any)?.role || 'director';
 
-  // Filter patients by search query
-  const filteredPatients = patients.filter(p => 
-    p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    p.chart_no.includes(searchQuery)
-  );
+  // Reserved patients count & Filter patients by search query + reservation exclusion
+  const reservedExcludedCount = patients.filter(p => p.is_reserved).length;
+
+  const filteredPatients = patients.filter(p => {
+    if (hideReserved && p.is_reserved) return false;
+    return (
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.chart_no.includes(searchQuery)
+    );
+  });
+
+  const selectedPatientObjects = patients.filter(p => selectedPatientIds.includes(p.id));
 
   // Group patients into Kanban columns
   const columnData = {
@@ -789,8 +857,85 @@ export default function HappyCallDashboard() {
     toast.success('대본이 클립보드에 복사되었습니다.');
   };
 
-  // Send via SMS
-  const handleSendSMS = () => {
+  // Send via Solapi API (Single Patient - Dry-run or Live)
+  const handleSendSMS = async () => {
+    if (!selectedPatient) return;
+    const phone = selectedPatient.phone || '';
+    if (!phone || phone.includes('*')) {
+      toast.error('유효한 연락처가 없습니다.');
+      return;
+    }
+    const resUrl = smsConfig?.reservationUrl ? `\n▶ 간편 예약: ${smsConfig.reservationUrl}` : '';
+    const finalText = currentScript.includes('▶ 간편 예약:')
+      ? currentScript.trim()
+      : `${currentScript.trim()}${resUrl}`;
+    const byteInfo = calcClientSmsBytes(finalText);
+
+    if (singleSendMode === 'live') {
+      if (
+        !confirm(
+          `[실제 솔라피 문자 발송]\n수신자: ${selectedPatient.name} (${phone})\n형식: ${byteInfo.msgType} (${byteInfo.bytes}B · 약 ${byteInfo.estimatedCostKrw}원)\n\n실제 환자 휴대폰으로 즉시 발송되며 해피콜 완료가 자동 기록됩니다. 진행하시겠습니까?`
+        )
+      ) {
+        return;
+      }
+    }
+
+    setIsSendingSingleSms(true);
+    try {
+      const res = await fetch('/api/happycall/sms/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: singleSendMode,
+          items: [
+            {
+              patient_id: selectedPatient.id,
+              stage: selectedPatient.target_stage || '해피콜',
+              text: finalText,
+            },
+          ],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '문자 발송 실패');
+
+      if (data.blockedCount > 0) {
+        const reason = data.logs?.[0]?.error_msg || '안전장치에 의해 차단됨';
+        toast.error(`발송 차단: ${reason}`);
+      } else if (data.failedCount > 0) {
+        const reason = data.logs?.[0]?.error_msg || '솔라피 발송 실패';
+        toast.error(`발송 실패: ${reason}`);
+      } else {
+        // Auto-copy chart memo snippet for 1-second Ctrl+V into OKChart/Hanisarang
+        const chartMemo = buildChartMemoSnippet({
+          stage: selectedPatient.target_stage,
+          actionLabel: singleSendMode === 'live' ? `문자발송(${byteInfo.msgType})` : '문자테스트',
+          memo: callMemo || '안부 안내',
+        });
+        try {
+          navigator.clipboard.writeText(chartMemo);
+        } catch {}
+
+        toast.success(
+          singleSendMode === 'live'
+            ? `✅ ${selectedPatient.name}님 문자 발송 완료! (차트 메모 자동 복사됨 Ctrl+V)`
+            : `🧪 무과금 테스트 발송 완료! (과금 0원 · 차트 메모 복사됨)`
+        );
+        fetchProData();
+        if (singleSendMode === 'live') {
+          fetchTargets(calculationMode, closedDays, true);
+        }
+      }
+    } catch (err: any) {
+      toast.error(err.message || '문자 발송 오류');
+    } finally {
+      setIsSendingSingleSms(false);
+    }
+  };
+
+  // Fallback: open device native sms app (for mobile users)
+  const handleOpenDeviceSMS = () => {
     if (!selectedPatient) return;
     const phone = selectedPatient.phone || '';
     if (!phone || phone.includes('*')) {
@@ -800,6 +945,18 @@ export default function HappyCallDashboard() {
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const smsUrl = `sms:${cleanPhone}?body=${encodeURIComponent(currentScript)}`;
     window.open(smsUrl, '_blank');
+  };
+
+  // 1-Second Chart Memo Auto-Copy (for OKChart / Hanisarang Ctrl+V)
+  const handleCopySingleChartMemo = () => {
+    if (!selectedPatient) return;
+    const snippet = buildChartMemoSnippet({
+      stage: selectedPatient.target_stage,
+      actionLabel: `${callStatus}`,
+      memo: callMemo || '해피콜 안내',
+    });
+    navigator.clipboard.writeText(snippet);
+    toast.success(`차트 메모 복사됨: ${snippet}`);
   };
 
   // Submit Call Log
@@ -926,6 +1083,27 @@ export default function HappyCallDashboard() {
               </div>
             </div>
           </div>
+
+          {/* Stage 1 Pro Status Bar: Solapi Balance, Barun Desk Auto-Sync, Recovery Revenue */}
+          <HappyCallProBar
+            smsConfig={smsConfig}
+            balance={smsBalance}
+            report={smsReport}
+            deskStatus={deskStatus}
+            reservedExcludedCount={reservedExcludedCount}
+            hideReserved={hideReserved}
+            onToggleHideReserved={() => setHideReserved(prev => !prev)}
+            onRefreshProData={() => {
+              fetchProData();
+              fetchTargets(calculationMode, closedDays, true);
+            }}
+            refreshing={refreshingProData}
+            onOpenSmsModal={(tab) => {
+              setSmsModalTab(tab);
+              setIsSmsModalOpen(true);
+            }}
+            onOpenDeskModal={() => setIsDeskModalOpen(true)}
+          />
 
           {/* Smart Re-visit Calendar & Business-Day Controls */}
           <div className="bg-[#083021]/80 border border-white/10 rounded-3xl p-5 mb-8 backdrop-blur-md shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
@@ -1249,6 +1427,11 @@ export default function HappyCallDashboard() {
                                         ⚡ {patient.badge_label || '연휴 이월'}
                                       </span>
                                     )}
+                                    {patient.is_reserved && (
+                                      <span className="text-[10px] font-black px-2 py-0.5 bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 rounded-full">
+                                        📅 예약됨 ({patient.reserved_date})
+                                      </span>
+                                    )}
                                   </div>
                                   <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
                                     최근 방문: {patient.last_visit_date}
@@ -1370,6 +1553,14 @@ export default function HappyCallDashboard() {
             </button>
             <button
               type="button"
+              onClick={() => setIsBatchSmsModalOpen(true)}
+              className="px-5 py-3 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm rounded-2xl shadow-xl shadow-emerald-500/30 active:scale-95 transition-all flex items-center gap-2"
+            >
+              <Send size={16} className="stroke-[2.5]" />
+              <span>선택 {selectedPatientIds.length}명 일괄 문자</span>
+            </button>
+            <button
+              type="button"
               onClick={handleBatchComplete}
               disabled={isBatchSubmitting}
               className="px-6 py-3 bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-sm rounded-2xl shadow-xl shadow-amber-500/30 active:scale-95 transition-all flex items-center gap-2 disabled:opacity-50"
@@ -1485,13 +1676,23 @@ export default function HappyCallDashboard() {
                       />
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={isSavingLog}
-                      className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-700 text-white rounded-2xl font-bold text-sm shadow-xl shadow-blue-600/20 transition-all active:scale-[0.98]"
-                    >
-                      {isSavingLog ? '저장 중...' : '통화 기록 저장'}
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="submit"
+                        disabled={isSavingLog}
+                        className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-700 text-white rounded-2xl font-bold text-sm shadow-xl shadow-blue-600/20 transition-all active:scale-[0.98]"
+                      >
+                        {isSavingLog ? '저장 중...' : '통화 기록 저장'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopySingleChartMemo}
+                        className="w-full py-3.5 bg-[#0B3A28] hover:bg-[#115038] border border-amber-400/30 text-amber-300 rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                        title="오케이차트·한의사랑 메모칸에 Ctrl+V로 1초 붙여넣기"
+                      >
+                        <Copy size={14} /> 1초 차트 메모 복사
+                      </button>
+                    </div>
                   </form>
                 </div>
 
@@ -1641,29 +1842,90 @@ export default function HappyCallDashboard() {
                   </div>
                 </div>
 
-                {/* SMS Send Trigger */}
-                <div className="bg-[#0F4C35] border border-emerald-600/20 rounded-3xl p-6 shadow-xl space-y-4">
-                  <div className="flex items-start gap-3">
-                    <div className="p-3 bg-emerald-600/10 text-amber-400 border border-emerald-600/20 rounded-2xl shrink-0">
-                      <Send size={18} />
+                {/* SMS Send Trigger (Solapi Live / Dry-Run + Byte Meter) */}
+                {(() => {
+                  const singleByteInfo = calcClientSmsBytes(currentScript);
+                  return (
+                    <div className="bg-[#0F4C35] border border-emerald-500/30 rounded-3xl p-5 shadow-xl space-y-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-2.5 bg-emerald-500/15 text-amber-300 border border-emerald-400/30 rounded-2xl shrink-0">
+                            <Send size={17} />
+                          </div>
+                          <div>
+                            <h4 className="font-black text-sm text-white">솔라피 다이렉트 문자 발송</h4>
+                            <p className="text-[11px] text-slate-300 mt-0.5">
+                              PC에서 즉시 발송 · 발송 시 완료 자동 기록 &amp; 차트 메모 복사
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[10px] font-black px-2 py-1 rounded-full border shrink-0 ${
+                            singleByteInfo.msgType === 'SMS'
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                              : 'bg-amber-400/20 text-amber-300 border-amber-400/30'
+                          }`}
+                        >
+                          {singleByteInfo.msgType} {singleByteInfo.bytes}B (~{singleByteInfo.estimatedCostKrw}원)
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 bg-black/30 p-1 rounded-xl border border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => setSingleSendMode('dry-run')}
+                          className={`py-1.5 rounded-lg text-[11px] font-black transition-all ${
+                            singleSendMode === 'dry-run'
+                              ? 'bg-amber-400 text-slate-950 shadow'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          🧪 무과금 테스트 (0원)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSingleSendMode('live')}
+                          disabled={!smsConfig?.configured}
+                          className={`py-1.5 rounded-lg text-[11px] font-black transition-all disabled:opacity-40 ${
+                            singleSendMode === 'live'
+                              ? 'bg-emerald-400 text-slate-950 shadow'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          ⚡ 실제 솔라피 발송
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSendSMS}
+                          disabled={isSendingSingleSms}
+                          className={`flex-1 py-3 rounded-2xl font-black text-xs shadow-xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 ${
+                            singleSendMode === 'live'
+                              ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950'
+                              : 'bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950'
+                          }`}
+                        >
+                          <MessageSquare size={15} />
+                          {isSendingSingleSms
+                            ? '발송 처리 중...'
+                            : singleSendMode === 'live'
+                            ? `실제 문자 발송 (~${singleByteInfo.estimatedCostKrw}원)`
+                            : '무과금 테스트 발송 (0원)'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenDeviceSMS}
+                          className="px-3 py-3 rounded-2xl bg-black/30 hover:bg-black/50 border border-white/10 text-slate-300 text-[11px] font-bold shrink-0"
+                          title="모바일 기기 기본 문자앱 열기"
+                        >
+                          폰앱
+                        </button>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="font-bold text-sm">환자에게 다이렉트 문자 발송</h4>
-                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                        아래 버튼을 누르면 복사된 대본을 포함하여 디바이스의 문자메시지 앱이 실행됩니다. (발송 로그가 기록됩니다)
-                      </p>
-                    </div>
-                  </div>
-                  
-                  <button
-                    type="button"
-                    onClick={handleSendSMS}
-                    className="w-full py-3.5 bg-gradient-to-r from-emerald-700 to-indigo-600 hover:from-emerald-600 hover:to-indigo-500 text-white rounded-2xl font-bold text-sm shadow-xl shadow-blue-900/30 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-                  >
-                    <MessageSquare size={16} />
-                    문자 연동 발송하기
-                  </button>
-                </div>
+                  );
+                })()}
 
               </div>
             </div>
@@ -1824,6 +2086,44 @@ export default function HappyCallDashboard() {
           </div>
         </div>
       )}
+      {/* Stage 1 Pro Modals: Solapi Settings/Report, Batch SMS, Barun Desk Sync */}
+      <SmsSettingsAndReportModal
+        isOpen={isSmsModalOpen}
+        initialTab={smsModalTab}
+        onClose={() => setIsSmsModalOpen(false)}
+        config={smsConfig}
+        balance={smsBalance}
+        report={smsReport}
+        recentLogs={recentSmsLogs}
+        canEditConfig={canEditSmsConfig}
+        onConfigUpdated={fetchProData}
+      />
+
+      <BatchSmsModal
+        isOpen={isBatchSmsModalOpen}
+        onClose={() => setIsBatchSmsModalOpen(false)}
+        selectedPatients={selectedPatientObjects}
+        clinicName={clinicName}
+        staffName={staffName}
+        smsConfig={smsConfig}
+        balance={smsBalance}
+        onCompleted={() => {
+          fetchProData();
+          fetchTargets(calculationMode, closedDays, true);
+          handleClearSelection();
+        }}
+      />
+
+      <BarunDeskModal
+        isOpen={isDeskModalOpen}
+        onClose={() => setIsDeskModalOpen(false)}
+        status={deskStatus}
+        canManageToken={canManageDeskToken}
+        onUpdated={() => {
+          fetchProData();
+          fetchTargets(calculationMode, closedDays, true);
+        }}
+      />
     </DashboardLayout>
   );
 }

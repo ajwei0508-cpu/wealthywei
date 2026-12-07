@@ -1,0 +1,7 @@
+{
+  "serverUrl": "http://localhost:3000",
+  "syncToken": "barun_desk_여기에_웹에서_발급한_토큰을_입력하세요",
+  "watchDir": "",
+  "pollIntervalMs": 2000,
+  "sourceLabel": "접수실 메인 PC"
+}

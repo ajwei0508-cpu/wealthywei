@@ -4,6 +4,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/authOptions";
 import { createClient } from "@supabase/supabase-js";
 import { evaluateHappyCallStage } from "@/lib/holidayUtils";
+import { readClinicHappyCallStore } from "@/lib/happycallStore";
+import { normalizeKoreanPhone } from "@/lib/solapiClient";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -89,6 +91,34 @@ export async function GET(req: NextRequest) {
     // 3. Fetch call logs
     const callLogs = await fetchAll("call_logs", userEmail, { column: "call_date", opts: { ascending: false } });
 
+    // 3.5 Fetch active clinic reservations (for auto-excluding already booked patients)
+    const reservedByChart = new Map<string, string>();
+    const reservedByNamePhone4 = new Map<string, string>();
+    const reservedByPhone = new Map<string, string>();
+    try {
+      const clinicStore = await readClinicHappyCallStore(userEmail);
+      const kstTodayStr = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
+      for (const r of clinicStore.reservations?.entries || []) {
+        if (!r.reserved_date || r.reserved_date < kstTodayStr) continue;
+        if (r.chart_no) {
+          const prev = reservedByChart.get(String(r.chart_no).trim());
+          if (!prev || r.reserved_date < prev) reservedByChart.set(String(r.chart_no).trim(), r.reserved_date);
+        }
+        const cleanP = normalizeKoreanPhone(r.phone || "");
+        if (cleanP.length >= 10) {
+          const prev = reservedByPhone.get(cleanP);
+          if (!prev || r.reserved_date < prev) reservedByPhone.set(cleanP, r.reserved_date);
+        }
+        if (r.name && cleanP.length >= 4) {
+          const key = `${r.name.trim()}_${cleanP.slice(-4)}`;
+          const prev = reservedByNamePhone4.get(key);
+          if (!prev || r.reserved_date < prev) reservedByNamePhone4.set(key, r.reserved_date);
+        }
+      }
+    } catch {
+      // Non-fatal: continue without reservation exclusion
+    }
+
     // 4. Calculate latest visit for each patient
     const latestVisits: Record<string, string> = {};
     visits?.forEach(v => {
@@ -133,7 +163,15 @@ export async function GET(req: NextRequest) {
       const latestCall = patientHistory[0] || null;
 
       const isUnassigned = !assignedTo;
-      
+      const cleanPatientPhone = normalizeKoreanPhone(p.phone || "");
+      const matchedReservedDate =
+        reservedByChart.get(String(p.chart_no).trim()) ||
+        (cleanPatientPhone.length >= 10 ? reservedByPhone.get(cleanPatientPhone) : undefined) ||
+        (p.name && cleanPatientPhone.length >= 4
+          ? reservedByNamePhone4.get(`${String(p.name).trim()}_${cleanPatientPhone.slice(-4)}`)
+          : undefined) ||
+        null;
+
       targets.push({
         ...p,
         name: p.name,
@@ -142,6 +180,8 @@ export async function GET(req: NextRequest) {
         assigned_to: assignedTo,
         is_mine: assignedTo === staffPhone,
         is_unassigned: isUnassigned,
+        is_reserved: Boolean(matchedReservedDate),
+        reserved_date: matchedReservedDate,
         last_visit_date: lastVisit,
         days_passed: evalResult.daysPassed,
         calendar_days: evalResult.calendarDays,
@@ -167,7 +207,8 @@ export async function GET(req: NextRequest) {
       mode,
       closed_days: closedDaysOfWeek,
       total_count: targets.length,
-      carryover_count: targets.filter(t => t.is_carryover).length
+      carryover_count: targets.filter(t => t.is_carryover).length,
+      reserved_count: targets.filter(t => t.is_reserved).length
     });
   } catch (error: any) {
     console.error("GET happycall targets error:", error);

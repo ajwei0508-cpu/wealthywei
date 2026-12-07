@@ -82,20 +82,30 @@
 
 ---
 
-## 5. 다른 PC에서 바로 이어서 할 Next Action
+## 5. 1단계 테스트 구현 완료 내역 (2026-12-07 13:26 실측 검증 완료)
 
-다른 컴퓨터에서 `1번 실행해줘` (`git pull origin main` → `npm.cmd run dev`) 후, 아래 두 가지를 확정하고 바로 개발에 착수하면 됩니다.
+### PC 실측 확인 결과 (거짓·임시방편 제외)
+- 원장님 PC의 `OK차트` 로컬 DB(`MSSQL$OKCHART`, 포트 `55555`, `LoginMode=2`)에 Windows 통합 인증 및 오케이차트 화면 로그인 계정으로 Read-Only 접속을 실측 테스트한 결과, MS-SQL 시스템 계정 잠금으로 차단됨을 확인.
+- 따라서 차트 DB 무단 접근/RPA 임시방편을 배제하고 **약관·보안 리스크 0%인 1단계(`솔라피 직접 충전 문자 연동` + `Barun Desk 5초 폴더 자동감시`)**를 실전 구현·검증 완료.
 
-### [확정 필요 1] 문자 연동 업체 선택
-- [ ] **팝빌 (Popbill) 연동회원** *(원장님 편의성 1위 · 고정비 0원 · 파트너 1회 신청 필요)*
-- [ ] **솔라피 (SOLAPI)** *(오늘 당장 무료 API 키 연동으로 개발 시작 → 추후 OAuth/마이사이트로 원장님별 차등 마진 확장)*
-- [ ] **바로빌 (Barobill)** *(파트너 단가 협의 후 결정)*
+### 구현 및 검증 완료 항목
+- [x] **솔라피(SOLAPI) 문자 연동 & 원장님 직접 충전 구조 구현**
+  - `src/lib/solapiClient.ts` (외부 패키지 0개 · HMAC-SHA256 인증 · EUC-KR SMS/LMS 바이트 계산기 · KST 21:00~08:00 야간 차단)
+  - `src/lib/happycallStore.ts` (Supabase Private Storage `happycall-private` 기반 클리닉별 AES-256-GCM 암호화 저장 · 일반 원장님 키 완전 격리 · 마스터 클리닉 `.env.local` 자동 연동)
+  - `/api/happycall/sms/config`, `/api/happycall/sms/send` (실시간 잔액 조회 · 무과금 테스트 Dry-Run / 실제 발송 LIVE · `거부` 환자 자동 차단 · 실발송 시 `call_logs` & `patient_access_logs` 자동 기록 · 14일 재내원 복귀율/방어 매출 집계)
+  - 마스터 솔라피 계정 실시간 잔액 검증 완료 (`8,675.28원` · LMS 약 173건)
+- [x] **`/happycall` 하이엔드 UI 업그레이드**
+  - 상단 3열 프로 바 (`HappyCallProBar`: 솔라피 잔액 / Barun Desk 동기화 상태 / 재내원 복귀율·방어 매출)
+  - 원장님 문자 설정·직접 충전·내 번호 1건 테스트·복귀 리포트 모달 (`SmsSettingsAndReportModal`)
+  - 체크박스 선택 환자 원클릭 일괄 문자 발송 모달 (`BatchSmsModal`) & 1초 차트 메모 복사(`Ctrl+V`)
+  - 예약자 자동 제외 토글 (`/api/happycall/targets` 예약자 매칭)
+- [x] **`Barun Desk` 5초 폴더 자동감시 PC 에이전트 구현 & E2E 통과**
+  - `barun-desk/barun-desk.mjs`, `barun-desk/BarunDesk_실행.bat`, `/api/happycall/sync`, `/api/happycall/agent-sync`
+  - `src/lib/happycallServerParser.ts` (오케이차트·한의사랑·CSV/XLSX 내원자 & 예약자 자동 판별 파서)
+  - 원장님 PC 실측 E2E 통과: 오케이차트 내원자/예약자 `.xlsx` 폴더 드롭 → 1초 자동 전송 → Supabase 적재 → `처리완료/` 자동 이동 확인 (`바탕화면\바른자동동기화` 즉시 사용 세팅 완료)
+- [x] 정식 확장용 SQL 마이그레이션 파일 보관: `supabase/migrations/20261207_happycall_sms_sync.sql`
 
-### [확정 필요 2] 착수 순서 선택
-- [ ] **Track A (웹 1차 구현 먼저):**
-  1. Supabase 테이블 추가 (`clinic_sms_configs`, `sms_send_logs`, `clinic_reservations` 등)
-  2. `/api/happycall/sms/*` 발송·잔액조회·일괄발송·안전장치 API 구현
-  3. `/happycall` UI 업그레이드 (원장님 설정/충전 모달 · SMS/LMS 바이트 계산기 · 선택 환자 일괄 발송 · 예약자 제외 · 1초 차트 메모 복사 · 복귀율 리포트)
-- [ ] **Track B (본원 PC 차트 자동화 점검 먼저):**
-  1. 본원 PC의 실제 **오케이차트 / 한의사랑** 내원자·예약자 엑셀 양식 및 로컬 환경 확인
-  2. `Barun Desk` (윈도우 트레이 자동감시 / 매일 지정시간 자동 업데이트 + 미니 도킹 위젯) 프로토타입 제작
+### 다음 확장 옵션 (2단계 후보)
+- [ ] 원장님 실전 사용 피드백 반영 (실제 오케이차트 엑셀 헤더 특이케이스 보강, 실제 본인 번호 1건 LIVE 문자 테스트)
+- [ ] 솔라피 카카오 알림톡 템플릿 연동(이미 `pfId` 등록됨) → 건당 50원(LMS)에서 14원(알림톡)으로 약 70% 절감
+- [ ] 팝빌 연동회원 어댑터 추가 및 바른컨설팅 회원 한의원 베타 배포 (20~50곳 트랙션 확보 후 한메디·한의사랑 공식 제휴 협상)
