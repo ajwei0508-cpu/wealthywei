@@ -8,6 +8,12 @@
   "functions": {
     "src/app/api/prescription/analyze-survey/route.ts": {
       "maxDuration": 60
+    },
+    "src/app/api/career-finder/analyze/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/career-finder/brain/chat/route.ts": {
+      "maxDuration": 60
     }
   }
 }

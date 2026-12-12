@@ -28,7 +28,8 @@ import {
   Activity,
   CreditCard,
   Megaphone,
-  UserPlus
+  UserPlus,
+  Compass
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSession, signOut } from "next-auth/react";
@@ -324,6 +325,16 @@ export default function DashboardSidebar() {
               label="개인카드 통합분류" 
               isActive={pathname.startsWith("/cards")}
               onClick={() => router.push("/cards")}
+              hasNew={true}
+            />
+          )}
+
+          {userRole !== 'staff' && (
+            <NavItem
+              icon={Compass}
+              label="직업 찾기"
+              isActive={pathname.startsWith("/career-finder")}
+              onClick={() => router.push("/career-finder")}
               hasNew={true}
             />
           )}
