@@ -14,7 +14,6 @@ import {
   RotateCcw,
   ChevronLeft,
   ChevronRight,
-  MessageSquare,
   Send,
   Trash2,
   Upload,
@@ -37,19 +36,12 @@ const CLAIM_TYPE_LABELS: Record<string, string> = {
   synthesis: "정리 의견",
 };
 
-const BRAIN_QUICK_PROMPTS = [
-  "내 성격에 가장 잘 맞는 추천 직업군 3가지를 쉽게 비교하고, 지금 일과 연결하는 방법을 알려줘",
-  "내 성격에 맞게 한의원 진료·상담·직원 일 나누기를 어떻게 바꾸면 덜 힘들고 잘 돌아갈까?",
-  "의료법 제56조를 안전하게 지키면서 내 성격에 맞게 지치지 않고 새 환자를 모으는 방법을 알려줘",
-  "현실 점검 관점에서 내 한의원 운영이나 진로 계획에서 꼭 조심해야 할 3가지를 솔직하게 짚어줘",
-];
-
 type TabId = "verdict" | "clinic" | "brain" | "roundtable" | "roadmap";
 
 const TAB_DEFS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: "verdict", label: "종합 추천 & 직업군", icon: Compass },
   { id: "clinic", label: "한의원 맞춤 운영법", icon: Building2 },
-  { id: "brain", label: "AI 멘토 상담실", icon: Brain },
+  { id: "brain", label: "살아 있는 AI 두뇌", icon: Brain },
   { id: "roundtable", label: "9명 전문가 의견", icon: Users },
   { id: "roadmap", label: "피할 환경 & 실천 계획", icon: MapIcon },
 ];
@@ -174,13 +166,7 @@ export default function CareerFinderStudio() {
   const [brainMessages, setBrainMessages] = useState<any[]>([]);
   const [brainMemory, setBrainMemory] = useState<string[]>([]);
   const [activeBrainMode, setActiveBrainMode] = useState<boolean>(true);
-  const [focusedContext, setFocusedContext] = useState<{
-    type: string;
-    title: string;
-    summary: string;
-  } | null>(null);
   const [brainInput, setBrainInput] = useState<string>("");
-  const [floatingInput, setFloatingInput] = useState<string>("");
   const [isBrainThinking, setIsBrainThinking] = useState<boolean>(false);
 
   // History modal
@@ -235,7 +221,6 @@ export default function CareerFinderStudio() {
       setHistoryItems([]);
       setBrainMessages([]);
       setBrainMemory([]);
-      setFocusedContext(null);
       setMainView("wizard");
       setCurrentStep(1);
 
@@ -450,7 +435,6 @@ export default function CareerFinderStudio() {
       setReport(data);
       setCurrentReportId(savedId);
       setBrainMessages([]);
-      setFocusedContext(null);
       setBrainMemory(buildInitialBrainMemory(normalizedProfile, data));
       setActiveTab("verdict");
       setMainView("results");
@@ -470,7 +454,6 @@ export default function CareerFinderStudio() {
     }
     setReport(entry.report);
     setCurrentReportId(entry.id || null);
-    setFocusedContext(null);
     setBrainMessages(Array.isArray(entry.brainMessages) ? entry.brainMessages : []);
     setBrainMemory(
       Array.isArray(entry.brainMemory) && entry.brainMemory.length > 0
@@ -510,14 +493,10 @@ export default function CareerFinderStudio() {
     }
   };
 
-  const sendBrainMessage = async (
-    rawText: string,
-    overrideFocus?: { type: string; title: string; summary: string } | null
-  ) => {
+  const sendBrainMessage = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || isBrainThinking || !report) return;
 
-    const effectiveFocus = overrideFocus !== undefined ? overrideFocus : focusedContext;
     const optimisticMessages = [...brainMessages, { role: "user", content: text }];
     setBrainMessages(optimisticMessages);
     setBrainInput("");
@@ -547,7 +526,7 @@ export default function CareerFinderStudio() {
           messages: apiMessages,
           clinicContext: profile.clinicContext,
           brainMemory,
-          focusedContext: effectiveFocus,
+          focusedContext: null,
           activeBrainMode,
           aiConfig: {
             mode: enginePreference,
@@ -558,7 +537,7 @@ export default function CareerFinderStudio() {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data || data.error) {
-        throw new Error(data?.error?.message || "AI 멘토 응답 중 오류가 생겼어요.");
+        throw new Error(data?.error?.message || "살아 있는 AI 두뇌 응답 중 오류가 생겼어요.");
       }
 
       const finalMessages = [
@@ -578,19 +557,10 @@ export default function CareerFinderStudio() {
       setTimeout(() => chatBottomRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
     } catch (err: any) {
       setBrainMessages(brainMessages);
-      toast.error(err?.message || "AI 멘토와 연결이 잠시 끊어졌어요.");
+      toast.error(err?.message || "살아 있는 AI 두뇌와 연결이 잠시 끊어졌어요.");
     } finally {
       setIsBrainThinking(false);
     }
-  };
-
-  const askBrainWithFocus = (
-    focus: { type: string; title: string; summary: string },
-    question: string
-  ) => {
-    setFocusedContext(focus);
-    setActiveTab("brain");
-    sendBrainMessage(question, focus);
   };
 
   const handleExportJson = () => {
@@ -748,7 +718,7 @@ export default function CareerFinderStudio() {
   });
 
   return (
-    <div className="min-h-screen text-white pb-28 print:pb-6">
+    <div className="min-h-screen text-white pb-12 print:pb-6">
       <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
         {/* 상단 원장님 개인 보안 보관함 배너 */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/25 text-xs">
@@ -813,16 +783,39 @@ export default function CareerFinderStudio() {
             <button
               type="button"
               disabled={!report}
-              onClick={() => report && setMainView("results")}
+              onClick={() => {
+                if (!report) return;
+                if (activeTab === "brain") setActiveTab("verdict");
+                setMainView("results");
+              }}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
                 !report
                   ? "bg-white/5 text-white/25 cursor-not-allowed border border-white/5"
-                  : mainView === "results"
+                  : mainView === "results" && activeTab !== "brain"
                     ? "bg-amber-400 text-[#031C13] cursor-pointer"
                     : "bg-white/5 text-white/70 hover:bg-white/10 border border-white/10 cursor-pointer"
               }`}
             >
               2. 맞춤 추천 결과
+            </button>
+            <button
+              type="button"
+              disabled={!report}
+              onClick={() => {
+                if (!report) return;
+                setMainView("results");
+                setActiveTab("brain");
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition ${
+                !report
+                  ? "bg-white/5 text-white/25 cursor-not-allowed border border-white/5"
+                  : mainView === "results" && activeTab === "brain"
+                    ? "bg-emerald-400 text-[#031C13] shadow-lg shadow-emerald-500/25 cursor-pointer"
+                    : "bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 border border-emerald-400/40 cursor-pointer"
+              }`}
+            >
+              <Brain size={14} />
+              3. 살아 있는 AI 두뇌
             </button>
             {historyItems.length > 0 && !report && (
               <button
@@ -1471,6 +1464,7 @@ export default function CareerFinderStudio() {
               {TAB_DEFS.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
+                const isBrain = tab.id === "brain";
                 return (
                   <button
                     key={tab.id}
@@ -1480,8 +1474,12 @@ export default function CareerFinderStudio() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer border ${
                       active
-                        ? "bg-amber-400 text-[#031C13] border-amber-300 shadow-lg shadow-amber-500/20"
-                        : "bg-white/[0.04] text-white/70 border-white/10 hover:bg-white/10 hover:text-white"
+                        ? isBrain
+                          ? "bg-emerald-400 text-[#031C13] border-emerald-300 shadow-lg shadow-emerald-500/25"
+                          : "bg-amber-400 text-[#031C13] border-amber-300 shadow-lg shadow-amber-500/20"
+                        : isBrain
+                          ? "bg-emerald-500/15 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/25 hover:text-white"
+                          : "bg-white/[0.04] text-white/70 border-white/10 hover:bg-white/10 hover:text-white"
                     }`}
                   >
                     <Icon size={15} />
@@ -1535,34 +1533,25 @@ export default function CareerFinderStudio() {
                   </div>
                 </article>
 
-                {/* AI 멘토 선제 통찰 & 질문 카드 */}
+                {/* 핵심 인사이트 요약 카드 (읽기 전용) */}
                 {proactive && (
                   <article className="p-6 rounded-3xl bg-emerald-500/10 border border-emerald-400/30 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 text-[11px] font-black">
-                          살아 있는 AI 멘토가 먼저 읽어낸 핵심
+                          결과 핵심 요약
                         </span>
                         <h3 className="text-base font-black text-white mt-1">
-                          결과를 보고 먼저 떠올린 이야기와 질문
+                          성향과 한의원 상황에서 먼저 눈에 띈 핵심 포인트
                         </h3>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("clinic")}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/15 text-white cursor-pointer"
-                        >
-                          한의원 운영법 보기
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("brain")}
-                          className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-400 hover:bg-emerald-300 text-[#031C13] cursor-pointer"
-                        >
-                          AI 멘토와 바로 대화하기
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("clinic")}
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/15 text-white cursor-pointer"
+                      >
+                        한의원 운영법 보기
+                      </button>
                     </div>
                     <p className="text-sm text-white/90 leading-relaxed">{proactive.coreInsight}</p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
@@ -1573,28 +1562,6 @@ export default function CareerFinderStudio() {
                         {proactive.clinicOpportunity}
                       </p>
                     </div>
-                    {Array.isArray(proactive.proactiveQuestions) && (
-                      <div className="space-y-2">
-                        <span className="block text-[11px] text-emerald-200/80 font-semibold">
-                          궁금한 질문을 눌러보시면 AI 멘토 상담실로 이동해 바로 친절하게 답해 드려요:
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          {proactive.proactiveQuestions.map((q: string, idx: number) => (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => {
-                                setActiveTab("brain");
-                                sendBrainMessage(q);
-                              }}
-                              className="px-3.5 py-2 rounded-xl bg-black/30 hover:bg-emerald-400/20 border border-emerald-400/30 text-xs text-left text-emerald-100 transition cursor-pointer"
-                            >
-                              💬 {q}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </article>
                 )}
 
@@ -1702,22 +1669,6 @@ export default function CareerFinderStudio() {
                               살짝 챙겨볼 점: {cl.watchOut}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              askBrainWithFocus(
-                                {
-                                  type: "career_cluster",
-                                  title: `${cl.rank}순위 직업군 · ${cl.clusterName} (${cl.clusterScore}점)`,
-                                  summary: `${cl.fitSummary} | 한의원 연결: ${cl.clinicSynergy}`,
-                                },
-                                `'${cl.clusterName}' 직업군이 내 성격 결과랑 왜 이렇게 잘 맞는지, 그리고 한의원 운영이나 앞으로의 방향에 현실적으로 어떻게 연결하면 좋을지 쉽게 설명해 줘`
-                              )
-                            }
-                            className="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-amber-400/15 border border-white/10 hover:border-amber-400/40 text-xs font-bold text-amber-300 transition cursor-pointer"
-                          >
-                            💬 이 직업군에 대해 AI 멘토에게 묻기
-                          </button>
                         </article>
                       ))}
                     </div>
@@ -1849,23 +1800,6 @@ export default function CareerFinderStudio() {
                               ))}
                             </ul>
                           </div>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              askBrainWithFocus(
-                                {
-                                  type: "recommendation",
-                                  title: `#${rec.rank} ${rec.title} (${rec.weightedTotal}점)`,
-                                  summary: rec.chairRationale || "",
-                                },
-                                `${rec.rank}위로 나온 '${rec.title}'(${rec.weightedTotal}점)이 내 성격에서 어떤 점 때문에 높게 나왔는지, 실제로 시작할 때 제일 조심할 점은 뭔지 편하게 풀어줘`
-                              )
-                            }
-                            className="px-4 py-2 rounded-xl bg-white/5 hover:bg-amber-400/15 border border-white/10 hover:border-amber-400/40 text-xs font-bold text-amber-300 transition cursor-pointer"
-                          >
-                            💬 이 추천 결과에 대해 AI에게 묻기
-                          </button>
                         </article>
                       );
                     })}
@@ -1888,22 +1822,6 @@ export default function CareerFinderStudio() {
                     <p className="text-sm text-white/85 leading-relaxed">
                       {clinicStrategy.executiveSummary}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        askBrainWithFocus(
-                          {
-                            type: "clinic_strategy",
-                            title: clinicStrategy.directorArchetype,
-                            summary: clinicStrategy.executiveSummary || "",
-                          },
-                          "내 성격에 맞는 한의원 진료·상담·직원·홍보 운영법을 이번 달부터 바로 써먹을 수 있게 쉽게 정리해 줘"
-                        )
-                      }
-                      className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#031C13] text-xs font-black transition cursor-pointer"
-                    >
-                      이 한의원 운영법에 대해 AI 멘토와 이야기하기
-                    </button>
                   </article>
 
                   <article className="p-6 rounded-3xl bg-emerald-500/10 border border-emerald-400/30 space-y-3 flex flex-col justify-between">
@@ -1924,22 +1842,6 @@ export default function CareerFinderStudio() {
                         {clinicStrategy.keyHireRecommendation?.delegationScope}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        askBrainWithFocus(
-                          {
-                            type: "clinic_hire",
-                            title: `파트너 채용 · ${clinicStrategy.keyHireRecommendation?.roleTitle}`,
-                            summary: clinicStrategy.keyHireRecommendation?.delegationScope || "",
-                          },
-                          `'${clinicStrategy.keyHireRecommendation?.roleTitle}' 분을 뽑을 때 어떤 성향의 분이 잘 맞고, 처음 2주간 일을 어떻게 나누면 편할지 알려줘`
-                        )
-                      }
-                      className="w-full py-2 px-3 rounded-xl bg-white/10 hover:bg-emerald-400/20 border border-emerald-400/30 text-xs font-bold text-emerald-200 transition cursor-pointer"
-                    >
-                      💬 채용과 일 나누기에 대해 AI에게 묻기
-                    </button>
                   </article>
                 </div>
 
@@ -1968,18 +1870,6 @@ export default function CareerFinderStudio() {
                             </p>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            askBrainWithFocus(
-                              { type: "clinic_pillar", title: p.title, summary: p.strategy },
-                              `'${p.title}' 내용을 우리 한의원에 이번 달부터 바로 적용하려면 뭐부터 어떻게 바꾸면 좋을지 쉽게 알려줘`
-                            )
-                          }
-                          className="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-amber-400/15 border border-white/10 text-xs font-bold text-amber-300 transition cursor-pointer"
-                        >
-                          💬 이 운영법에 대해 AI에게 묻기
-                        </button>
                       </article>
                     ))}
                   </div>
@@ -2024,20 +1914,20 @@ export default function CareerFinderStudio() {
               </div>
             )}
 
-            {/* ---------- TAB 3: AI 멘토 상담실 ---------- */}
+            {/* ---------- TAB 3: 살아 있는 AI 두뇌 (단일 전용 문답 메뉴) ---------- */}
             {activeTab === "brain" && (
-              <section className="p-6 rounded-3xl bg-white/[0.03] border border-white/10 space-y-5">
+              <section className="p-6 rounded-3xl bg-white/[0.03] border border-emerald-400/25 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 text-[11px] font-black">
-                      내 결과를 다 알고 있는 1:1 AI 멘토
+                      단일 전용 문답 메뉴
                     </span>
                     <h3 className="text-lg font-black text-white mt-1">
-                      살아 있는 AI 멘토와 편하게 이야기 나누기
+                      살아 있는 AI 두뇌
                     </h3>
                     <p className="text-xs text-white/60 mt-0.5">
-                      방금 나온 성향과 점수를 기억한 AI 멘토가 옆자리 선배처럼 쉽고 다정하게 답해
-                      드려요. 모든 대화는 원장님 개인 보관함에만 저장돼요.
+                      방금 나온 성향·직업군·한의원 운영 결과를 전부 기억하고 있는 원장님만의 AI 두뇌예요.
+                      모든 문답은 오직 원장님 개인 보관함에만 저장돼요.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -2073,26 +1963,12 @@ export default function CareerFinderStudio() {
                   </div>
                 </div>
 
-                {/* 선택된 포커스 항목 */}
-                {focusedContext && (
-                  <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-400/15 border border-amber-400/40 text-xs text-amber-200">
-                    <span>함께 보고 있는 항목: <strong>{focusedContext.title}</strong></span>
-                    <button
-                      type="button"
-                      onClick={() => setFocusedContext(null)}
-                      className="text-amber-300 hover:text-white cursor-pointer"
-                    >
-                      선택 해제
-                    </button>
-                  </div>
-                )}
-
-                {/* 실시간 수정 가능한 한의원 상황 메모 */}
-                <div className="p-4 rounded-2xl bg-black/25 border border-white/10 space-y-2.5">
-                  <strong className="block text-xs text-white/80">
-                    내 한의원·일 상황 메모 (언제든 고쳐 적으면 바로 대화에 반영돼요)
-                  </strong>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* 선택 입력: 한의원·일 상황 메모 (접힘 기본) */}
+                <details className="rounded-2xl bg-black/25 border border-white/10 px-4 py-3">
+                  <summary className="text-xs font-bold text-white/75 cursor-pointer select-none">
+                    내 한의원·일 상황 메모 열기/수정 (선택)
+                  </summary>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
                     {(
                       [
                         ["currentRole", "지금 하는 일 · 규모", "예: 대전 한의원 원장 (직원 4명)"],
@@ -2118,11 +1994,11 @@ export default function CareerFinderStudio() {
                       </div>
                     ))}
                   </div>
-                </div>
+                </details>
 
-                {/* AI 멘토 기억 칩 */}
+                {/* AI 두뇌 기억 칩 */}
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="text-white/50 font-semibold mr-1">AI 멘토가 기억하는 내 정보:</span>
+                  <span className="text-white/50 font-semibold mr-1">AI 두뇌가 기억하는 내 정보:</span>
                   {brainMemory.map((m, idx) => (
                     <span
                       key={idx}
@@ -2133,28 +2009,13 @@ export default function CareerFinderStudio() {
                   ))}
                 </div>
 
-                {/* 빠른 질문 칩 */}
-                <div className="flex flex-wrap gap-2">
-                  {BRAIN_QUICK_PROMPTS.map((q, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={isBrainThinking}
-                      onClick={() => sendBrainMessage(q)}
-                      className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-amber-400/15 border border-white/10 hover:border-amber-400/40 text-xs text-left text-white/85 transition cursor-pointer"
-                    >
-                      💬 {q}
-                    </button>
-                  ))}
-                </div>
-
                 {/* 대화 타임라인 */}
                 <div className="space-y-4 max-h-[600px] overflow-y-auto pr-1">
                   {brainMessages.length === 0 ? (
                     <div className="p-8 rounded-2xl bg-black/25 border border-dashed border-white/15 text-center text-xs text-white/55 leading-relaxed">
-                      위에 있는 추천 질문을 눌러보시거나, 아래 입력창에 한의원 운영·직업·직원·홍보
-                      고민을 편하게 적어 보세요. 원장님 결과를 기억한 AI 멘토가 친절하고 쉽게 답해
-                      드릴게요.
+                      아래 입력창에 직업군, 한의원 운영, 직원 역할, 앞으로의 방향 등 궁금한 점을 편하게
+                      물어보세요. 방금 나온 분석 결과를 모두 기억한 살아 있는 AI 두뇌가 친절하고 쉽게
+                      답해 드릴게요.
                     </div>
                   ) : (
                     brainMessages.map((msg, idx) => {
@@ -2247,25 +2108,12 @@ export default function CareerFinderStudio() {
                             </div>
                           </details>
 
-                          {Array.isArray(reply.proactiveFollowUps) &&
+                          {activeBrainMode &&
+                            Array.isArray(reply.proactiveFollowUps) &&
                             reply.proactiveFollowUps.length > 0 && (
-                              <div className="space-y-1.5 pt-1">
-                                <span className="text-[11px] text-white/50">
-                                  이어서 물어보시면 좋은 질문:
-                                </span>
-                                <div className="flex flex-wrap gap-2">
-                                  {reply.proactiveFollowUps.map((fq: string, i: number) => (
-                                    <button
-                                      key={i}
-                                      type="button"
-                                      disabled={isBrainThinking}
-                                      onClick={() => sendBrainMessage(fq)}
-                                      className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs text-left text-emerald-100 transition cursor-pointer"
-                                    >
-                                      → {fq}
-                                    </button>
-                                  ))}
-                                </div>
+                              <div className="px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/20 text-xs text-emerald-100/85 leading-relaxed">
+                                <strong className="text-emerald-300">이어서 함께 생각해 볼 주제: </strong>
+                                {reply.proactiveFollowUps.slice(0, 2).join(" · ")}
                               </div>
                             )}
                         </article>
@@ -2275,7 +2123,7 @@ export default function CareerFinderStudio() {
                   <div ref={chatBottomRef} />
                 </div>
 
-                {/* 대화 입력창 */}
+                {/* 단일 질문 입력창 */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -2295,13 +2143,13 @@ export default function CareerFinderStudio() {
                         sendBrainMessage(brainInput);
                       }
                     }}
-                    placeholder="궁금한 점을 친구나 선배에게 묻듯 편하게 적어 보세요. (Enter로 보내기 · Shift+Enter 줄바꿈)"
-                    className="w-full p-4 rounded-2xl bg-black/40 border border-white/15 focus:border-amber-400/60 focus:outline-none text-sm text-white placeholder:text-white/35 select-text"
+                    placeholder="분석 결과를 보면서 궁금한 점을 편하게 물어보세요. (Enter로 보내기 · Shift+Enter 줄바꿈)"
+                    className="w-full p-4 rounded-2xl bg-black/40 border border-white/15 focus:border-emerald-400/60 focus:outline-none text-sm text-white placeholder:text-white/35 select-text"
                   />
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] text-white/45">
                       {isBrainThinking
-                        ? "AI 멘토가 원장님 결과를 바탕으로 다정하게 답변을 정리하고 있어요..."
+                        ? "살아 있는 AI 두뇌가 원장님 결과를 바탕으로 답변을 정리하고 있어요..."
                         : "Enter로 보내기 · Shift+Enter로 줄바꿈"}
                     </span>
                     <button
@@ -2310,7 +2158,7 @@ export default function CareerFinderStudio() {
                       className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-[#031C13] text-xs font-black flex items-center gap-1.5 transition cursor-pointer"
                     >
                       <Send size={14} />
-                      AI 멘토에게 물어보기
+                      질문 보내기
                     </button>
                   </div>
                 </form>
@@ -2368,22 +2216,6 @@ export default function CareerFinderStudio() {
                             </ul>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            askBrainWithFocus(
-                              {
-                                type: "specialist_agent",
-                                title: ag.roleTitle,
-                                summary: ag.stanceSummary || "",
-                              },
-                              `'${ag.roleTitle}' 관점에서 내 성격 결과를 좀 더 쉽고 솔직하게 풀어서 설명해 줘`
-                            )
-                          }
-                          className="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-amber-400/15 border border-white/10 text-[11px] font-bold text-amber-300 transition cursor-pointer"
-                        >
-                          💬 {ag.roleTitle.split("(")[0].trim()} 관점으로 더 묻기
-                        </button>
                       </article>
                     ))}
                   </div>
@@ -2479,22 +2311,6 @@ export default function CareerFinderStudio() {
                             {av.warningSign}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            askBrainWithFocus(
-                              {
-                                type: "avoid_environment",
-                                title: av.careerOrEnvironment,
-                                summary: av.mismatchMechanism || "",
-                              },
-                              `'${av.careerOrEnvironment}' 분위기가 내 성격에서 왜 그렇게 힘든지, 지금 한의원이나 일에서 이걸 어떻게 피해 가면 좋을지 알려줘`
-                            )
-                          }
-                          className="w-full py-2 px-3 rounded-xl bg-black/30 hover:bg-rose-400/20 border border-rose-400/30 text-xs font-bold text-rose-200 transition cursor-pointer"
-                        >
-                          💬 왜 이 환경이 안 맞는지 AI에게 묻기
-                        </button>
                       </article>
                     ))}
                   </div>
@@ -2552,46 +2368,6 @@ export default function CareerFinderStudio() {
           </div>
         )}
       </div>
-
-      {/* 결과 화면 하단 플로팅 빠른 질문 바 (AI 멘토 탭 제외) */}
-      {mainView === "results" && report && activeTab !== "brain" && (
-        <div className="fixed bottom-4 left-72 right-0 px-6 z-40 print:hidden pointer-events-none">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const q = floatingInput.trim();
-              if (!q) return;
-              setFloatingInput("");
-              const tabName = TAB_DEFS.find((t) => t.id === activeTab)?.label || "리포트";
-              askBrainWithFocus(
-                {
-                  type: "active_tab",
-                  title: `${tabName} 화면에서 바로 질문`,
-                  summary: `원장님이 '${tabName}' 결과를 보다가 직접 질문하셨어요.`,
-                },
-                q
-              );
-            }}
-            className="max-w-4xl mx-auto pointer-events-auto flex items-center gap-2 p-2.5 pl-4 rounded-2xl bg-[#042419]/95 backdrop-blur-xl border border-amber-400/40 shadow-2xl shadow-black/60"
-          >
-            <MessageSquare size={18} className="text-amber-400 flex-shrink-0" />
-            <input
-              type="text"
-              value={floatingInput}
-              onChange={(e) => setFloatingInput(e.target.value)}
-              placeholder="방금 본 결과에서 궁금한 점을 AI 멘토에게 편하게 물어보세요..."
-              className="flex-1 bg-transparent text-xs md:text-sm text-white placeholder:text-white/40 focus:outline-none select-text"
-            />
-            <button
-              type="submit"
-              disabled={!floatingInput.trim()}
-              className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-[#031C13] text-xs font-black transition cursor-pointer flex-shrink-0"
-            >
-              물어보기
-            </button>
-          </form>
-        </div>
-      )}
 
       {/* 원장님 개인 보관함 모달 */}
       {showHistoryModal && (
