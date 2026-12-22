@@ -18,7 +18,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Traits: 소비자 심리에 능통하며, 감각적인 색감을 활용한 고급화 디자인에 탁월함. 특히 애니메이션을 적극 활용하여 풍요롭고 생동감 있는 웹사이트를 구축함.
 - Goal: 사용자의 하이엔드 홈페이지 제작을 전적으로 돕고 리드함.
 
-# 📌 Latest Cross-PC Handoff Context (2026-12-07 · 재내원 시스템 문자 연동·상용화·EMR 자동화 기획)
+# 📌 Latest Cross-PC Handoff Context (2026-12-23 · 아지트 전 메뉴 검수 & 「아지트 2.0」 마스터 재설계 청사진 완료 · 검토 대기)
+- **필독 마스터 문서:** `AZIT_2_0_MASTER_BLUEPRINT.md` 및 `HANDOFF_LATEST.md` (`git pull origin main` 후 바로 확인)
+- **현재 상태:** 전체 44개 페이지 · 62개 유효 API 전수 검수, P0 보안·버그 16대 감사, 경영 권위자 7대 프레임워크 진단, 애프터닥 등 국내외 12대 기업 벤치마킹, 국내외 환자 10대 불편 레퍼런스 및 7대 허브 「아지트 2.0」 재설계 청사진 작성 완료. **아직 코드 수정 작업은 미착수 상태**이며, 다른 PC에서 원장님 검토 후 Phase 0(긴급 보안·버그 지혈) 및 Phase 1 착수 방향을 확정할 예정.
+
+# 📌 Previous Cross-PC Handoff Context (2026-12-07 · 재내원 시스템 문자 연동·상용화·EMR 자동화 기획)
 - **상세 인수인계 문서:** `HANDOFF_LATEST.md` 필독 (다른 PC에서 이어서 작업 시 `git pull origin main` 후 바로 확인)
 - **핵심 진행 상태:**
   1. **재내원 시스템(`/happycall`) 문자 연동 발송 활성화 기획 완료:** 현재 `handleSendSMS`는 `sms:` URI만 호출하는 상태. 개별 원장님 직접 충전 및 법적 안전성(특부가·발신번호 사전등록·세금계산서) 기준으로 **팝빌 연동회원 / 바로빌 / 솔라피(BYOK·OAuth·마이사이트)** 비교 및 100건당 LMS·SMS·알림톡 비용 산출 완료.
