@@ -3,12 +3,15 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getActiveReservationsCount,
   readClinicHappyCallStore,
+  StoredReservationEntry,
   verifyBarunDeskToken,
   writeClinicHappyCallStore,
 } from "@/lib/happycallStore";
 import {
   ingestHappyCallVisitsToSupabase,
   parseExcelBufferForHappycall,
+  ParsedHappyCallPatient,
+  parseFlexibleDateStr,
 } from "@/lib/happycallServerParser";
 import { SyncLogEntry } from "@/types/happycall";
 
@@ -18,6 +21,32 @@ function extractBearerToken(req: NextRequest): string {
     return auth.slice(7).trim();
   }
   return (req.headers.get("x-barun-token") || "").trim();
+}
+
+function getKstToday(): string {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
+}
+
+function mergeFutureReservations(
+  existingEntries: StoredReservationEntry[],
+  incomingEntries: StoredReservationEntry[]
+): StoredReservationEntry[] {
+  const kstToday = getKstToday();
+  const mergedMap = new Map<string, StoredReservationEntry>();
+
+  for (const existing of existingEntries || []) {
+    if (existing.reserved_date && existing.reserved_date >= kstToday) {
+      const key = `${existing.chart_no || ""}|${existing.name || ""}|${existing.reserved_date}`;
+      mergedMap.set(key, existing);
+    }
+  }
+  for (const incoming of incomingEntries || []) {
+    if (incoming.reserved_date && incoming.reserved_date >= kstToday) {
+      const key = `${incoming.chart_no || ""}|${incoming.name || ""}|${incoming.reserved_date}`;
+      mergedMap.set(key, incoming);
+    }
+  }
+  return Array.from(mergedMap.values());
 }
 
 export async function GET(req: NextRequest) {
@@ -37,7 +66,10 @@ export async function GET(req: NextRequest) {
       clinicEmail: verified.clinicEmail,
       lastSyncAt: store.sync.lastSyncAt,
       lastFileName: store.sync.lastFileName,
+      lastSource: store.sync.lastSource,
+      lastRecordCount: store.sync.lastRecordCount || 0,
       activeReservationsCount: getActiveReservationsCount(store),
+      recentSyncLogs: (store.sync.recentSyncLogs || []).slice(0, 10),
       serverTime: new Date().toISOString(),
     });
   } catch (err: any) {
@@ -58,106 +90,153 @@ export async function POST(req: NextRequest) {
 
     const clinicEmail = verified.clinicEmail;
     const contentType = req.headers.get("content-type") || "";
-    let fileBuffer: Buffer;
-    let fileName = "barun-sync.xlsx";
-    let sourceLabel = "Barun Desk";
+    const nowIso = new Date().toISOString();
 
+    // =========================================================================
+    // PATH A: Structured JSON Sync (Sigma EMR API zero-click direct sync)
+    // =========================================================================
+    if (contentType.includes("application/json")) {
+      const body = await req.json();
+
+      if (
+        body.mode === "sigma_sync" ||
+        body.mode === "structured" ||
+        Array.isArray(body.patients) ||
+        Array.isArray(body.reservations)
+      ) {
+        const sourceLabel = String(body.source || "Barun Desk 시그마 자동연동").trim();
+        const detectedEmr = String(body.detectedEmr || "시그마차트 (API)").trim();
+        const batchLabel = String(body.fileName || `시그마_자동동기화_${getKstToday()}`).trim();
+
+        const rawPatients = Array.isArray(body.patients) ? body.patients : [];
+        const rawReservations = Array.isArray(body.reservations) ? body.reservations : [];
+
+        const normalizedPatients: ParsedHappyCallPatient[] = [];
+        for (const p of rawPatients) {
+          const name = String(p?.name || p?.patient_name || "").trim();
+          const chartNo = String(p?.chart_no || p?.chart_number || p?.patient_id || "").trim();
+          const phone = String(p?.phone || p?.patient_phone || "").replace(/[^0-9-]/g, "").trim();
+          const visitDate = parseFlexibleDateStr(p?.last_visit_date || p?.visit_date) || getKstToday();
+          if (!name && !chartNo) continue;
+          normalizedPatients.push({
+            name: name || `환자(${chartNo})`,
+            chart_no: chartNo || name,
+            phone,
+            last_visit_date: visitDate,
+          });
+        }
+
+        const normalizedReservations: StoredReservationEntry[] = [];
+        for (const r of rawReservations) {
+          const reservedDate = parseFlexibleDateStr(r?.reserved_date || r?.reservation_dt || r?.date);
+          if (!reservedDate) continue;
+          const name = String(r?.name || r?.patient_name || "").trim();
+          const chartNo = String(r?.chart_no || r?.chart_number || r?.patient_id || "").trim();
+          const phone = String(r?.phone || r?.patient_phone || "").replace(/[^0-9-]/g, "").trim();
+          if (!name && !chartNo) continue;
+          normalizedReservations.push({
+            chart_no: chartNo || undefined,
+            name: name || undefined,
+            phone: phone || undefined,
+            reserved_date: reservedDate,
+          });
+        }
+
+        const store = await readClinicHappyCallStore(clinicEmail);
+
+        let patientsUpserted = 0;
+        let visitsInserted = 0;
+        if (normalizedPatients.length > 0) {
+          const res = await ingestHappyCallVisitsToSupabase(
+            clinicEmail,
+            normalizedPatients,
+            `${sourceLabel}:${detectedEmr}`
+          );
+          patientsUpserted = res.patientsUpserted;
+          visitsInserted = res.visitsInserted;
+        }
+
+        if (normalizedReservations.length > 0) {
+          const nextEntries = mergeFutureReservations(
+            store.reservations?.entries || [],
+            normalizedReservations
+          );
+          store.reservations = {
+            updatedAt: nowIso,
+            entries: nextEntries,
+          };
+        }
+
+        const totalRows = normalizedPatients.length + normalizedReservations.length;
+        const logEntry: SyncLogEntry = {
+          id: crypto.randomUUID(),
+          synced_at: nowIso,
+          file_name: batchLabel,
+          mode: normalizedPatients.length > 0 ? "visits" : "reservations",
+          detected_emr: detectedEmr,
+          total_rows: totalRows,
+          patients_upserted: patientsUpserted,
+          visits_inserted: visitsInserted,
+          source: sourceLabel,
+        };
+
+        store.sync.lastSyncAt = nowIso;
+        store.sync.lastFileName = batchLabel;
+        store.sync.lastRecordCount = totalRows;
+        store.sync.lastSource = `${sourceLabel} (${detectedEmr})`;
+        store.sync.recentSyncLogs = [logEntry, ...(store.sync.recentSyncLogs || [])].slice(0, 40);
+
+        await writeClinicHappyCallStore(store);
+
+        return NextResponse.json({
+          ok: true,
+          mode: "sigma_sync",
+          detectedEmr,
+          fileName: batchLabel,
+          totalRows,
+          patientsReceived: normalizedPatients.length,
+          reservationsReceived: normalizedReservations.length,
+          patientsUpserted,
+          visitsInserted,
+          activeReservationsCount: getActiveReservationsCount(store),
+          syncedAt: nowIso,
+        });
+      }
+
+      // Legacy JSON base64 Excel fallback
+      if (!body.fileBase64) {
+        return NextResponse.json(
+          { ok: false, error: "fileBase64 또는 patients/reservations 데이터가 누락되었습니다." },
+          { status: 400 }
+        );
+      }
+
+      const fileName = String(body.fileName || "barun-sync.xlsx");
+      const sourceLabel = String(body.source || "Barun Desk");
+      const fileBuffer = Buffer.from(body.fileBase64, "base64");
+      return await handleExcelSync(clinicEmail, fileBuffer, fileName, sourceLabel, nowIso);
+    }
+
+    // =========================================================================
+    // PATH B: Multipart Form-Data Excel/CSV Upload (OKChart / Hanisarang / etc.)
+    // =========================================================================
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
       const file = formData.get("file");
       const src = formData.get("source");
-      if (typeof src === "string" && src.trim()) sourceLabel = src.trim();
+      const sourceLabel = typeof src === "string" && src.trim() ? src.trim() : "Barun Desk";
       if (!file || typeof file === "string") {
         return NextResponse.json({ ok: false, error: "엑셀 파일이 누락되었습니다." }, { status: 400 });
       }
-      fileName = file.name || fileName;
-      fileBuffer = Buffer.from(await file.arrayBuffer());
-    } else {
-      const body = await req.json();
-      if (!body.fileBase64) {
-        return NextResponse.json({ ok: false, error: "fileBase64 데이터가 누락되었습니다." }, { status: 400 });
-      }
-      fileName = String(body.fileName || fileName);
-      sourceLabel = String(body.source || sourceLabel);
-      fileBuffer = Buffer.from(body.fileBase64, "base64");
+      const fileName = file.name || "barun-sync.xlsx";
+      const fileBuffer = Buffer.from(await file.arrayBuffer());
+      return await handleExcelSync(clinicEmail, fileBuffer, fileName, sourceLabel, nowIso);
     }
 
-    const parsed = parseExcelBufferForHappycall(fileBuffer, fileName);
-    const store = await readClinicHappyCallStore(clinicEmail);
-    const nowIso = new Date().toISOString();
-
-    let patientsUpserted = 0;
-    let visitsInserted = 0;
-    let totalRows = 0;
-
-    if (parsed.mode === "reservations") {
-      const kstToday = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
-      const mergedMap = new Map<string, any>();
-
-      // Keep existing future reservations
-      for (const existing of store.reservations?.entries || []) {
-        if (existing.reserved_date && existing.reserved_date >= kstToday) {
-          const key = `${existing.chart_no || ""}|${existing.name || ""}|${existing.reserved_date}`;
-          mergedMap.set(key, existing);
-        }
-      }
-      // Merge incoming future reservations
-      for (const incoming of parsed.reservations) {
-        if (incoming.reserved_date && incoming.reserved_date >= kstToday) {
-          const key = `${incoming.chart_no || ""}|${incoming.name || ""}|${incoming.reserved_date}`;
-          mergedMap.set(key, incoming);
-        }
-      }
-
-      const nextEntries = Array.from(mergedMap.values());
-      store.reservations = {
-        updatedAt: nowIso,
-        entries: nextEntries,
-      };
-      totalRows = parsed.reservations.length;
-      patientsUpserted = parsed.reservations.length;
-    } else {
-      const result = await ingestHappyCallVisitsToSupabase(
-        clinicEmail,
-        parsed.patients,
-        `${sourceLabel}:${parsed.detectedEmr}`
-      );
-      patientsUpserted = result.patientsUpserted;
-      visitsInserted = result.visitsInserted;
-      totalRows = parsed.patients.length;
-    }
-
-    const logEntry: SyncLogEntry = {
-      id: crypto.randomUUID(),
-      synced_at: nowIso,
-      file_name: fileName,
-      mode: parsed.mode,
-      detected_emr: parsed.detectedEmr,
-      total_rows: totalRows,
-      patients_upserted: patientsUpserted,
-      visits_inserted: visitsInserted,
-      source: sourceLabel,
-    };
-
-    store.sync.lastSyncAt = nowIso;
-    store.sync.lastFileName = fileName;
-    store.sync.lastRecordCount = totalRows;
-    store.sync.lastSource = `${sourceLabel} (${parsed.detectedEmr})`;
-    store.sync.recentSyncLogs = [logEntry, ...(store.sync.recentSyncLogs || [])];
-
-    await writeClinicHappyCallStore(store);
-
-    return NextResponse.json({
-      ok: true,
-      mode: parsed.mode,
-      detectedEmr: parsed.detectedEmr,
-      fileName,
-      totalRows,
-      patientsUpserted,
-      visitsInserted,
-      activeReservationsCount: getActiveReservationsCount(store),
-      syncedAt: nowIso,
-    });
+    return NextResponse.json(
+      { ok: false, error: "지원하지 않는 Content-Type입니다." },
+      { status: 400 }
+    );
   } catch (err: any) {
     console.error("POST /api/happycall/agent-sync error:", err);
     return NextResponse.json(
@@ -165,4 +244,73 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+async function handleExcelSync(
+  clinicEmail: string,
+  fileBuffer: Buffer,
+  fileName: string,
+  sourceLabel: string,
+  nowIso: string
+) {
+  const parsed = parseExcelBufferForHappycall(fileBuffer, fileName);
+  const store = await readClinicHappyCallStore(clinicEmail);
+
+  let patientsUpserted = 0;
+  let visitsInserted = 0;
+  let totalRows = 0;
+
+  if (parsed.mode === "reservations") {
+    const nextEntries = mergeFutureReservations(
+      store.reservations?.entries || [],
+      parsed.reservations
+    );
+    store.reservations = {
+      updatedAt: nowIso,
+      entries: nextEntries,
+    };
+    totalRows = parsed.reservations.length;
+    patientsUpserted = parsed.reservations.length;
+  } else {
+    const result = await ingestHappyCallVisitsToSupabase(
+      clinicEmail,
+      parsed.patients,
+      `${sourceLabel}:${parsed.detectedEmr}`
+    );
+    patientsUpserted = result.patientsUpserted;
+    visitsInserted = result.visitsInserted;
+    totalRows = parsed.patients.length;
+  }
+
+  const logEntry: SyncLogEntry = {
+    id: crypto.randomUUID(),
+    synced_at: nowIso,
+    file_name: fileName,
+    mode: parsed.mode,
+    detected_emr: parsed.detectedEmr,
+    total_rows: totalRows,
+    patients_upserted: patientsUpserted,
+    visits_inserted: visitsInserted,
+    source: sourceLabel,
+  };
+
+  store.sync.lastSyncAt = nowIso;
+  store.sync.lastFileName = fileName;
+  store.sync.lastRecordCount = totalRows;
+  store.sync.lastSource = `${sourceLabel} (${parsed.detectedEmr})`;
+  store.sync.recentSyncLogs = [logEntry, ...(store.sync.recentSyncLogs || [])].slice(0, 40);
+
+  await writeClinicHappyCallStore(store);
+
+  return NextResponse.json({
+    ok: true,
+    mode: parsed.mode,
+    detectedEmr: parsed.detectedEmr,
+    fileName,
+    totalRows,
+    patientsUpserted,
+    visitsInserted,
+    activeReservationsCount: getActiveReservationsCount(store),
+    syncedAt: nowIso,
+  });
 }

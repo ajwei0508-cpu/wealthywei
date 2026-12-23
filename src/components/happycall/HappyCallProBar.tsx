@@ -137,28 +137,29 @@ export default function HappyCallProBar({
         </div>
       </div>
 
-      {/* Card 2: Barun Desk 5-Second Folder Auto-Sync */}
-      <div className="bg-gradient-to-br from-[#0A3826] via-[#072B1E] to-[#041D14] border border-cyan-500/25 rounded-3xl p-5 shadow-xl flex flex-col justify-between gap-3">
+      {/* Card 2: Barun Desk 2.0 Dual-Mode Auto-Sync */}
+      <div className="bg-gradient-to-br from-[#0A3826] via-[#072B1E] to-[#041D14] border border-emerald-400/35 rounded-3xl p-5 shadow-xl flex flex-col justify-between gap-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center text-cyan-300 shrink-0">
-              <FolderSync size={19} />
+            <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shrink-0 shadow-inner">
+              <img src="/barun-heart.svg" alt="바른 데스크" className="w-7 h-7 object-contain" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-black text-white">Barun Desk 5초 자동동기화</span>
+                <span className="text-xs font-black text-white">바른 데스크 2.0</span>
                 {deskStatus?.hasToken ? (
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
-                    토큰 활성
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    연결 활성
                   </span>
                 ) : (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
-                    미발급
+                    설치 전
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                오케이차트·한의사랑 엑셀 1번 저장 → 1초 자동 반영
+                시그마 무클릭 자동 · 오케이/한의사랑 5초 폴더 동기화
               </p>
             </div>
           </div>
@@ -170,11 +171,11 @@ export default function HappyCallProBar({
             {deskStatus?.lastSyncAt ? (
               <div className="text-xs font-black text-white truncate mt-0.5">
                 {formatRelativeTimeKo(deskStatus.lastSyncAt)} ·{" "}
-                <span className="text-cyan-300">{deskStatus.lastRecordCount}건</span>
+                <span className="text-emerald-300">{deskStatus.lastRecordCount}건</span>
               </div>
             ) : (
               <div className="text-xs font-bold text-slate-400 mt-0.5">
-                아직 폴더 동기화 기록 없음
+                아직 자동 동기화 기록 없음
               </div>
             )}
             {deskStatus?.lastFileName && (
@@ -203,10 +204,10 @@ export default function HappyCallProBar({
         <button
           type="button"
           onClick={onOpenDeskModal}
-          className="w-full py-2 px-3 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/30 text-cyan-200 text-xs font-black flex items-center justify-center gap-1.5 transition-all"
+          className="w-full py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-black flex items-center justify-center gap-1.5 transition-all"
         >
           <FolderSync size={13} />
-          Barun Desk 토큰 · 설정 파일 받기
+          바른 데스크 원클릭 설치 · 설정
         </button>
       </div>
 
