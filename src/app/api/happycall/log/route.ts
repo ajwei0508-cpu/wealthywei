@@ -1,21 +1,13 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/authOptions";
-import { createClient } from "@supabase/supabase-js";
+import { requireClinicAuth, supabaseAdmin } from "@/lib/serverSecurity";
 
 export async function POST(request: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    const user_email = session.user.email;
-    const created_by = session.user.name || user_email;
+    const auth = await requireClinicAuth({ allowStaff: true });
+    if (!auth.ok) return auth.response;
 
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const user_email = auth.clinicEmail;
+    const created_by = auth.realName || auth.session.user?.name || auth.loggedInEmail;
 
     const body = await request.json();
     const { patient_id, call_type, status, memo } = body;
@@ -24,16 +16,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    const { error } = await supabase
-      .from("call_logs")
-      .insert({
-        patient_id,
-        user_email,
-        call_type,
-        status,
-        memo: memo || "",
-        created_by
-      });
+    // Verify patient belongs to the authenticated clinic (Blocks Cross-Tenant write)
+    const { data: patient, error: patientErr } = await supabaseAdmin
+      .from("patients")
+      .select("id")
+      .eq("id", patient_id)
+      .eq("user_email", user_email)
+      .single();
+
+    if (patientErr || !patient) {
+      return NextResponse.json({ error: "해당 한의원의 환자가 아닙니다." }, { status: 404 });
+    }
+
+    const { error } = await supabaseAdmin.from("call_logs").insert({
+      patient_id,
+      user_email,
+      call_type,
+      status,
+      memo: memo || "",
+      created_by,
+    });
 
     if (error) {
       console.error("Error inserting call log:", error);
@@ -41,7 +43,6 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ success: true });
-
   } catch (error) {
     console.error("Log API Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

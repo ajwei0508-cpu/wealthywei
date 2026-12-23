@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import Papa from "papaparse";
+import { timingSafeEqualString } from "@/lib/passwordUtils";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -8,9 +9,15 @@ const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 export async function GET(req: Request) {
   try {
-    // 1. Cron Auth Check (Vercel Cron에서 호출될 때만 인증)
-    const authHeader = req.headers.get("authorization");
-    if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    // 1. Fail-Closed Cron Auth Check: reject if CRON_SECRET is missing or mismatched
+    const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret) {
+      console.error("[cron/backup-logs] CRON_SECRET is not configured. Denying request.");
+      return new NextResponse("Cron secret not configured", { status: 503 });
+    }
+    const authHeader = req.headers.get("authorization") || "";
+    const expected = `Bearer ${cronSecret}`;
+    if (!timingSafeEqualString(authHeader, expected)) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 

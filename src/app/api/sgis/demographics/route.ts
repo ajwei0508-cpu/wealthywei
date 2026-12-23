@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSemiAnnualCensusDates } from "@/lib/censusUtils";
 import krDongData from "@/data/krDongPopulation.json";
+import { requireClinicAuth } from "@/lib/serverSecurity";
 
 type DongTuple = [string, string, number, number, number, number]; // [code, name, total, male, female, senior]
 
@@ -284,6 +285,9 @@ function matchFromNominatimAddress(
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireClinicAuth({ allowStaff: true });
+  if (!auth.ok) return auth.response;
+
   const { searchParams } = new URL(request.url);
   const latStr = searchParams.get("lat");
   const lngStr = searchParams.get("lng");

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/authOptions";
 import { genAI, getServerGeminiApiKey, isBillingOrAuthError } from "@/lib/gemini";
+import { requireClinicAuth } from "@/lib/serverSecurity";
 
 export const maxDuration = 60;
 
@@ -12,8 +11,11 @@ interface ImagePayload {
 
 export async function POST(req: NextRequest) {
   try {
-    // 세션 확인 (비로그인 상태나 세션 만료 시에도 한열허실 설문지 판독은 전면 허용)
-    await getServerSession(authOptions).catch(() => null);
+    // Require authenticated & approved director/master (blocks unauthenticated Gemini Vision billing abuse)
+    const auth = await requireClinicAuth({ allowStaff: false });
+    if (!auth.ok) {
+      return auth.response;
+    }
 
     const GEMINI_API_KEY = getServerGeminiApiKey();
     if (!GEMINI_API_KEY) {

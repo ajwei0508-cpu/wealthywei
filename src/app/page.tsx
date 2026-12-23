@@ -28,13 +28,14 @@ import toast from "react-hot-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { useData } from "@/context/DataContext";
 import { DailyMissionCard } from "@/components/DailyMissionCard";
+import ReactMarkdown from "react-markdown";
 
 export default function Home() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isChangeMode = searchParams.get("change") === "true";
   const { data: session, status, update } = useSession();
-  const { data: currentData } = useData();
+  const { data: currentData, monthlyData, selectedMonth } = useData();
 
   const selectedEmr = (session?.user as any)?.selectedEmr;
   const userName = session?.user?.name || "원장";
@@ -145,7 +146,8 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query,
-          data: currentData,
+          data: Object.keys(monthlyData || {}).length > 0 ? monthlyData : currentData,
+          selectedMonth,
           emrType: selectedEmr
         })
       });
@@ -680,8 +682,12 @@ export default function Home() {
                           </div>
                           <div className="flex-1 space-y-2">
                             <h4 className="text-sm font-bold text-amber-400 uppercase tracking-widest">AI Management Secretary</h4>
-                            <div className="whitespace-pre-wrap text-slate-300 leading-relaxed font-light">
-                              {chatResponse || "데이터를 분석하고 있습니다..."}
+                            <div className="prose prose-invert prose-sm max-w-none text-slate-300 leading-relaxed font-light">
+                              {chatResponse ? (
+                                <ReactMarkdown>{chatResponse}</ReactMarkdown>
+                              ) : (
+                                "데이터를 분석하고 있습니다..."
+                              )}
                               {isChatLoading && <span className="inline-block ml-1 animate-pulse">▋</span>}
                             </div>
                           </div>

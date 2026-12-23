@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { OpenAI } from 'openai';
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/authOptions";
+import { requireMaster } from "@/lib/serverSecurity";
 
 // Vercel 환경에서 타임아웃을 최대화 (Pro: 300초, Hobby: 60초)
 export const maxDuration = 60;
@@ -13,14 +12,14 @@ const MAX_BLOG_REQUESTS_PER_MINUTE = 2; // 1분에 최대 2회만 허용하여 �
 
 export async function POST(req: Request) {
   try {
-    // 1. 인증 검증 (비인가 접속 차단)
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // 1. 마스터 관리자 전용 인증 검증 (고액 GPT-4o + DALL-E 3 과금 보호)
+    const auth = await requireMaster();
+    if (!auth.ok) {
+      return auth.response;
     }
 
     // 2. Rate Limiting 적용 (DALL-E 3 과도한 호출 방지)
-    const userEmail = session.user.email;
+    const userEmail = auth.loggedInEmail;
     const now = Date.now();
     const userRate = blogRateLimitMap.get(userEmail);
 
@@ -48,10 +47,11 @@ export async function POST(req: Request) {
 
     const openai = new OpenAI({ apiKey });
 
-    const { keyword } = await req.json();
+    const { keyword, clinicName: rawClinicName } = await req.json();
     if (!keyword) {
       return NextResponse.json({ message: 'Keyword is required' }, { status: 400 });
     }
+    const clinicName = String(rawClinicName || auth.clinicName || '바른한의원').trim();
 
     // STEP 1: 마크다운 본문 및 이미지 프롬프트 추출을 위한 시스템 프롬프트 주입
     const textResponse = await openai.chat.completions.create({
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
       messages: [
         {
           role: 'system',
-          content: `당신은 대전 '바른한의원 대전본점'의 대표 원장입니다. 탈모, 성장, 성조숙증, 여성질환, 피부리프팅, 비염, 진맥, 한약, 황제공진단, 근골격계 질환 전문 한의사 모드로 답변하세요. 보건복지부령을 준수하며, 매선침이나 정안침은 절대 언급 금지입니다. 
+          content: `당신은 '${clinicName}'의 대표 원장입니다. 탈모, 성장, 성조숙증, 여성질환, 피부리프팅, 비염, 진맥, 한약, 황제공진단, 근골격계 질환 전문 한의사 모드로 답변하세요. 보건복지부령 및 의료광고 심의 기준을 준수하며, 매선침이나 정안침은 절대 언급 금지입니다. 
           반드시 응답은 아래 구조화된 JSON 형태로만 출력하세요. 
           {
             "title": "블로그 제목",
@@ -98,13 +98,17 @@ export async function POST(req: Request) {
           size: "1024x1024",
         });
 
-        const generatedImageUrl = imageResponse.data[0].url;
+        const generatedImageUrl = imageResponse.data?.[0]?.url;
+        if (!generatedImageUrl) {
+          finalContent = finalContent.replace(`[IMAGE_PLACEHOLDER_${i + 1}]`, `\n*(이미지 URL 누락)*\n`);
+          continue;
+        }
         imageUrls.push(generatedImageUrl);
 
         // 본문의 플레이스홀더를 실제 생성된 이미지 URL 마크다운 태그로 치환
         finalContent = finalContent.replace(
           `[IMAGE_PLACEHOLDER_${i + 1}]`,
-          `\n\n![바른한의원 이미지 ${i + 1}](${generatedImageUrl})\n\n`
+          `\n\n![${clinicName} 이미지 ${i + 1}](${generatedImageUrl})\n\n`
         );
         
         // API 속도 제한(Rate Limit) 방지를 위해 1.5초 간격 딜레이 휴식

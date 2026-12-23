@@ -1,19 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/authOptions";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { requireClinicAuth, supabaseAdmin } from "@/lib/serverSecurity";
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireClinicAuth({ allowStaff: true });
+    if (!auth.ok) return auth.response;
 
     const body = await req.json();
     const { patient_id, chart_no, action } = body;
@@ -22,37 +13,47 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    const role = (session.user as any).role || "director";
-    const userEmail = role === "staff" 
-      ? (session.user as any).parent_email?.toLowerCase() 
-      : session.user.email.toLowerCase();
-    
-    const staffPhone = role === "staff" ? (session.user as any).phone : "DIRECTOR";
+    const userEmail = auth.clinicEmail;
+    const staffPhone = auth.isStaff ? auth.staffPhone || "STAFF" : "DIRECTOR";
 
-    // 1. Log the access for auditing
+    // 1. Fetch patient strictly scoped to the authenticated clinic (Blocks Cross-Tenant IDOR)
+    const { data: patient, error } = await supabaseAdmin
+      .from("patients")
+      .select("id, chart_no, name, phone")
+      .eq("id", patient_id)
+      .eq("user_email", userEmail)
+      .single();
+
+    if (error || !patient) {
+      // Audit attempted unauthorized / invalid patient access without returning any data
+      try {
+        await supabaseAdmin.from("patient_access_logs").insert([
+          {
+            clinic_email: userEmail,
+            staff_phone: staffPhone,
+            patient_chart_no: String(chart_no || patient_id),
+            action: `${action}_DENIED_NOT_IN_CLINIC`,
+            ip_address: req.headers.get("x-forwarded-for") || "unknown",
+            created_at: new Date().toISOString(),
+          },
+        ]);
+      } catch {}
+      return NextResponse.json({ error: "해당 한의원에서 환자를 찾을 수 없습니다." }, { status: 404 });
+    }
+
+    // 2. Log authorized access for auditing
     try {
-      await supabase.from("patient_access_logs").insert([
+      await supabaseAdmin.from("patient_access_logs").insert([
         {
           clinic_email: userEmail,
           staff_phone: staffPhone,
-          patient_chart_no: chart_no || patient_id, 
-          action: action,
+          patient_chart_no: patient.chart_no || chart_no || patient_id,
+          action: String(action).slice(0, 60),
           ip_address: req.headers.get("x-forwarded-for") || "unknown",
-          created_at: new Date().toISOString()
-        }
+          created_at: new Date().toISOString(),
+        },
       ]);
-    } catch (e) {
-      // Ignore if table doesn't exist yet
-    }
-
-    // 2. Fetch real patient data
-    const { data: patient, error } = await supabase
-      .from("patients")
-      .select("*")
-      .eq("id", patient_id)
-      .single();
-
-    if (error || !patient) throw new Error("환자를 찾을 수 없습니다.");
+    } catch {}
 
     return NextResponse.json({ name: patient.name, phone: patient.phone });
   } catch (error: any) {

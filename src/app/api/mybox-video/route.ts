@@ -1,6 +1,11 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { requireClinicAuth, validateSafeExternalUrl } from "@/lib/serverSecurity";
 
 export const dynamic = "force-dynamic";
+
+const ALLOWED_MYBOX_INPUT_HOSTS = ["naver.me", "mybox.naver.com"];
+const ALLOWED_STREAM_HOSTS = ["mybox.naver.com", "naver.com", "pstatic.net", "naver.net"];
 
 const MYBOX_HEADERS = {
   Referer: "https://mybox.naver.com/",
@@ -19,7 +24,7 @@ interface SessionCacheEntry {
 }
 
 const sessionCache = new Map<string, SessionCacheEntry>();
-const SESSION_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const SESSION_TTL_MS = 10 * 60 * 1000;
 
 function extractCookies(res: Response): string {
   const rawCookies =
@@ -32,32 +37,42 @@ function extractCookies(res: Response): string {
     .join("; ");
 }
 
-async function getShareSession(shortUrl: string, forceRefresh = false): Promise<SessionCacheEntry> {
+function normalizeMyboxInputUrl(raw: string): URL | null {
+  const parsed = validateSafeExternalUrl(raw, ALLOWED_MYBOX_INPUT_HOSTS);
+  if (!parsed) return null;
+  if (parsed.protocol === "http:") {
+    parsed.protocol = "https:";
+  }
+  return parsed;
+}
+
+async function getShareSession(safeUrl: URL, forceRefresh = false): Promise<SessionCacheEntry> {
+  const cacheKey = safeUrl.toString();
   const now = Date.now();
-  const cached = sessionCache.get(shortUrl);
+  const cached = sessionCache.get(cacheKey);
   if (!forceRefresh && cached && cached.expiresAt > now) {
     return cached;
   }
 
-  // 1. Follow shortUrl (naver.me/...) or parse direct mybox share URL
   let shareKey = "";
-  if (shortUrl.includes("shareKey=")) {
-    const u = new URL(shortUrl);
-    shareKey = u.searchParams.get("shareKey") || "";
+  if (safeUrl.searchParams.get("shareKey")) {
+    shareKey = safeUrl.searchParams.get("shareKey") || "";
   } else {
-    const r1 = await fetch(shortUrl, {
+    const r1 = await fetch(cacheKey, {
       redirect: "follow",
       headers: MYBOX_HEADERS,
     });
-    const finalUrl = new URL(r1.url);
-    shareKey = finalUrl.searchParams.get("shareKey") || "";
+    const finalParsed = validateSafeExternalUrl(r1.url, ALLOWED_STREAM_HOSTS);
+    if (!finalParsed) {
+      throw new Error("허용되지 않은 리다이렉트 주소입니다.");
+    }
+    shareKey = finalParsed.searchParams.get("shareKey") || "";
   }
 
   if (!shareKey) {
-    throw new Error(`유효한 네이버 MYBOX shareKey를 찾을 수 없습니다: ${shortUrl}`);
+    throw new Error("유효한 네이버 MYBOX shareKey를 찾을 수 없습니다.");
   }
 
-  // 2. Fetch link property & NDV_SHARE cookie
   const propUrl = `https://api.mybox.naver.com/service/v2/link/property?shareKey=${encodeURIComponent(
     shareKey
   )}&NDriveSvcType=NHN/ND-WEB%20Ver`;
@@ -108,32 +123,91 @@ async function getShareSession(shortUrl: string, forceRefresh = false): Promise<
     authTokenMap,
     expiresAt: now + SESSION_TTL_MS,
   };
-  sessionCache.set(shortUrl, entry);
+  sessionCache.set(cacheKey, entry);
   return entry;
 }
 
-function cleanVideoTitle(rawName: string): string {
-  return rawName
+/**
+ * Anonymize raw video titles server-side so patient names inside source filenames
+ * are never exposed to the client or browser dev tools.
+ */
+function anonymizeVideoLabel(rawName: string, index: number): { title: string; categoryHint: string } {
+  const cleaned = String(rawName || "")
     .replace(/^\//, "")
     .replace(/\.(mp4|mov|webm|mkv|avi)$/i, "")
     .trim();
+
+  // Map strictly by clinical keyword without echoing personal names
+  if (cleaned.includes("람세이") && cleaned.includes("복용법")) {
+    return { title: "람세이헌트 약복용법 설명", categoryHint: "guide" };
+  }
+  if (cleaned.includes("람세이")) {
+    return { title: "람세이헌트 상담 케이스", categoryHint: "case" };
+  }
+  if (cleaned.includes("공진단")) {
+    return { title: "공진단 세트 약상담", categoryHint: "case" };
+  }
+  if (cleaned.includes("불면")) {
+    return { title: "불면 상담 케이스", categoryHint: "case" };
+  }
+  if (cleaned.includes("내장지방") && cleaned.includes("씨앗")) {
+    return { title: "내장지방 씨앗 상담", categoryHint: "case" };
+  }
+  if (cleaned.includes("내장지방") && cleaned.includes("초진")) {
+    return { title: "내장지방 초진 상담", categoryHint: "case" };
+  }
+  if (cleaned.includes("내장지방")) {
+    return { title: "내장지방 약상담", categoryHint: "case" };
+  }
+  if (cleaned.includes("복용법")) {
+    return { title: "한약 복용법 설명", categoryHint: "guide" };
+  }
+  if (cleaned.includes("진맥")) {
+    return { title: "중간 진맥 상담", categoryHint: "case" };
+  }
+  if (cleaned.includes("다이어트")) {
+    return { title: "다이어트 상담 케이스", categoryHint: "case" };
+  }
+
+  // Fallback: remove leading potential Korean personal names (2~4 chars + space)
+  const stripped = cleaned.replace(/^[가-힣]{2,4}\s+/, "").trim();
+  const safeCode = crypto.createHash("sha256").update(cleaned).digest("hex").slice(0, 4).toUpperCase();
+  return {
+    title: stripped && stripped.length >= 2 && !/^[가-힣]{2,4}$/.test(stripped)
+      ? `임상 상담 영상 #${String(index + 1).padStart(2, "0")} (${safeCode})`
+      : `임상 상담 영상 #${String(index + 1).padStart(2, "0")}`,
+    categoryHint: "case",
+  };
 }
 
 export async function GET(req: NextRequest) {
+  // Require authenticated approved director/master (prevents unauthenticated lecture leak)
+  const auth = await requireClinicAuth({ allowStaff: false });
+  if (!auth.ok) return auth.response;
+
   const { searchParams } = new URL(req.url);
   const mode = searchParams.get("mode") || "meta";
-  const url = searchParams.get("url") || "";
+  const rawUrl = searchParams.get("url") || "";
   const targetResourceKey = searchParams.get("resourceKey") || "";
 
-  if (!url) {
+  if (!rawUrl) {
     return NextResponse.json({ error: "Missing url parameter" }, { status: 400 });
   }
 
+  const safeUrl = normalizeMyboxInputUrl(rawUrl);
+  if (!safeUrl) {
+    return NextResponse.json(
+      { error: "허용되지 않은 영상 호스트 주소입니다." },
+      { status: 400 }
+    );
+  }
+
+  const canonicalUrl = safeUrl.toString();
+
   try {
-    const session = await getShareSession(url);
+    const session = await getShareSession(safeUrl);
     const { propResult, folderList, cookieHeader, authTokenMap } = session;
 
-    // 1. Metadata Mode: Returns list of playable video items
     if (mode === "meta") {
       const items: Array<{
         id: string;
@@ -147,16 +221,17 @@ export async function GET(req: NextRequest) {
 
       if (propResult.resourceType === "file") {
         const rk = propResult.resourceKey;
-        const rawName = propResult.resourceName || "영상";
+        const anon = anonymizeVideoLabel(propResult.resourceName || "", 0);
         items.push({
           id: rk,
-          title: cleanVideoTitle(rawName),
-          fileName: rawName,
+          title: anon.title,
+          fileName: `clinical_${String(rk).slice(0, 8)}.mp4`,
           resourceKey: rk,
-          streamUrl: `/api/mybox-video?mode=stream&url=${encodeURIComponent(url)}&resourceKey=${encodeURIComponent(rk)}`,
-          thumbUrl: `/api/mybox-video?mode=thumb&url=${encodeURIComponent(url)}&resourceKey=${encodeURIComponent(rk)}`,
+          streamUrl: `/api/mybox-video?mode=stream&url=${encodeURIComponent(canonicalUrl)}&resourceKey=${encodeURIComponent(rk)}`,
+          thumbUrl: `/api/mybox-video?mode=thumb&url=${encodeURIComponent(canonicalUrl)}&resourceKey=${encodeURIComponent(rk)}`,
         });
       } else if (propResult.resourceType === "folder" && folderList) {
+        let idx = 0;
         for (const item of folderList) {
           const isVideo =
             item.resourceType === "file" &&
@@ -164,43 +239,47 @@ export async function GET(req: NextRequest) {
           if (isVideo) {
             const rk = item.resourceKey;
             const rawName = (item.subPath || "").replace(/^\//, "");
+            const anon = anonymizeVideoLabel(rawName, idx);
+            idx += 1;
             items.push({
               id: rk,
-              title: cleanVideoTitle(rawName),
-              fileName: rawName,
+              title: anon.title,
+              fileName: `clinical_${String(idx).padStart(2, "0")}.mp4`,
               resourceKey: rk,
               size: item.resourceSize,
-              streamUrl: `/api/mybox-video?mode=stream&url=${encodeURIComponent(url)}&resourceKey=${encodeURIComponent(rk)}`,
-              thumbUrl: `/api/mybox-video?mode=thumb&url=${encodeURIComponent(url)}&resourceKey=${encodeURIComponent(rk)}`,
+              streamUrl: `/api/mybox-video?mode=stream&url=${encodeURIComponent(canonicalUrl)}&resourceKey=${encodeURIComponent(rk)}`,
+              thumbUrl: `/api/mybox-video?mode=thumb&url=${encodeURIComponent(canonicalUrl)}&resourceKey=${encodeURIComponent(rk)}`,
             });
           }
         }
       }
 
-      return NextResponse.json({
-        ok: true,
-        resourceType: propResult.resourceType,
-        resourceName: propResult.resourceName,
-        totalCount: items.length,
-        items,
-      });
+      return NextResponse.json(
+        {
+          ok: true,
+          resourceType: propResult.resourceType,
+          totalCount: items.length,
+          items,
+        },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
     }
 
-    // Resolve which resourceKey & authToken to use for thumb or stream
     const rk = targetResourceKey || propResult.resourceKey;
     let atoken = authTokenMap.get(rk);
 
     if (!atoken) {
-      // Refresh session once if resourceKey not found
-      const refreshed = await getShareSession(url, true);
+      const refreshed = await getShareSession(safeUrl, true);
       atoken = refreshed.authTokenMap.get(rk);
     }
 
     if (!rk || !atoken) {
-      return NextResponse.json({ error: "Video resourceKey or authToken not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Video resourceKey or authToken not found" },
+        { status: 404 }
+      );
     }
 
-    // 2. Thumbnail Mode
     if (mode === "thumb") {
       const thumbApiUrl = `https://files.mybox.naver.com/file/download.api?resourceKey=${encodeURIComponent(
         rk
@@ -221,14 +300,10 @@ export async function GET(req: NextRequest) {
 
       const headers = new Headers();
       headers.set("Content-Type", thumbRes.headers.get("content-type") || "image/jpeg");
-      headers.set("Cache-Control", "public, max-age=3600");
-      return new NextResponse(thumbRes.body, {
-        status: 200,
-        headers,
-      });
+      headers.set("Cache-Control", "private, max-age=1800");
+      return new NextResponse(thumbRes.body, { status: 200, headers });
     }
 
-    // 3. Video Stream Mode (Supports HTTP Range Requests for Seeking)
     if (mode === "stream") {
       const getStreamApi = `https://files.mybox.naver.com/video/getstreamurl.api?resourceKey=${encodeURIComponent(
         rk
@@ -247,14 +322,18 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: "No streaming URL available" }, { status: 404 });
       }
 
-      // Prefer 1080p or highest available
       const chosen =
         streamingUrls.find((s: any) => s.profile === "1080p") ||
         streamingUrls.find((s: any) => s.profile === "720p") ||
         streamingUrls[0];
 
+      const safeStreamUrl = validateSafeExternalUrl(chosen.streamingUrl, ALLOWED_STREAM_HOSTS);
+      if (!safeStreamUrl) {
+        return NextResponse.json({ error: "허용되지 않은 스트림 주소입니다." }, { status: 502 });
+      }
+
       const rangeHeader = req.headers.get("range");
-      const videoRes = await fetch(chosen.streamingUrl, {
+      const videoRes = await fetch(safeStreamUrl.toString(), {
         headers: {
           ...MYBOX_HEADERS,
           ...(cookieHeader ? { Cookie: cookieHeader } : {}),
@@ -263,19 +342,15 @@ export async function GET(req: NextRequest) {
       });
 
       const responseHeaders = new Headers();
-      const contentType = videoRes.headers.get("content-type") || "video/mp4";
-      responseHeaders.set("Content-Type", contentType);
+      responseHeaders.set("Content-Type", videoRes.headers.get("content-type") || "video/mp4");
       responseHeaders.set("Accept-Ranges", "bytes");
+      responseHeaders.set("Cache-Control", "private, no-store");
 
       const contentLength = videoRes.headers.get("content-length");
-      if (contentLength) {
-        responseHeaders.set("Content-Length", contentLength);
-      }
+      if (contentLength) responseHeaders.set("Content-Length", contentLength);
 
       const contentRange = videoRes.headers.get("content-range");
-      if (contentRange) {
-        responseHeaders.set("Content-Range", contentRange);
-      }
+      if (contentRange) responseHeaders.set("Content-Range", contentRange);
 
       return new NextResponse(videoRes.body, {
         status: videoRes.status,

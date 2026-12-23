@@ -49,7 +49,7 @@ export default function PPTViewer({ slides, title, onClose }: PPTViewerProps) {
     animate: {
       opacity: 1,
       x: 0,
-      transition: { type: "spring", stiffness: 300, damping: 30 },
+      transition: { type: "spring" as const, stiffness: 300, damping: 30 },
     },
     exit: (direction: number) => ({
       opacity: 0,

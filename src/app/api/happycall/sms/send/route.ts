@@ -89,11 +89,12 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
+        const clinicLabel = String((session.user as any)?.clinicName || "").trim() || "한의원";
         const sendRes = await sendSolapiMessages({
           apiKey: creds.apiKey,
           apiSecret: creds.apiSecret,
           from: creds.sender,
-          items: [{ to: cleanTo, text, subject: "[바른한의원] 테스트 문자" }],
+          items: [{ to: cleanTo, text, subject: `[${clinicLabel}] 테스트 문자` }],
         });
 
         const logEntry: SmsSendLog = {

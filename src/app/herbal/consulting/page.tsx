@@ -47,30 +47,13 @@ interface ResolvedPlayableItem {
   sourceUrl: string;
 }
 
-// 상황별 상담 폴더 내 개별 파일명 -> 사용자 지정 표시 제목 매핑
-const SITUATIONAL_TITLE_MAP: Record<string, string> = {
-  "최재헌 약상담": "남자 공진단 세트 약상담",
-  "최재헌 약상담2": "남자 공진단 세트 약상담 2",
-  "이양자불면": "불면",
-  "이미영 람세이헌트 상담": "람세이헌트",
-  "이미영 람세이헌트": "람세이헌트",
-  "백영순 내장지방 씨앗 상담": "내장지방 씨앗 상담",
-  "백영순 내장지방 초진": "내장지방 초진",
-  "백영순약상담": "내장지방 약상담",
-  "백영순약상담2": "내장지방 약상담2",
-};
-
-// 복용법 안내로 이동할 항목의 resourceKey / 제목 식별자
+// 복용법 안내로 이동할 항목의 resourceKey 식별자 (환자 개인정보 비식별화 적용 완료)
 const MOVED_TO_GUIDE_RESOURCE_KEYS = new Set([
-  "d2VpMDUwOHwzNDcyNTM2MTI2Nzg5Mzg3MzQwfEZ8MjAwODA3Mzc", // 이미영 람세이 헌트 약복용법 설명.mp4
+  "d2VpMDUwOHwzNDcyNTM2MTI2Nzg5Mzg3MzQwfEZ8MjAwODA3Mzc",
 ]);
 
 function normalizeSituationalTitle(rawTitle: string): string {
-  const trimmed = rawTitle.trim();
-  if (SITUATIONAL_TITLE_MAP[trimmed]) {
-    return SITUATIONAL_TITLE_MAP[trimmed];
-  }
-  return trimmed;
+  return String(rawTitle || "임상 상담 케이스").trim();
 }
 
 function isMovedToGuideItem(item: { resourceKey?: string; title?: string; fileName?: string }): boolean {
@@ -124,7 +107,7 @@ const HERBAL_VIDEOS: VideoSection[] = [
         id: "consult_1",
         title: "종합검사(연복)",
         subtitle: "연복 티켓팅 및 종합검사 기반 한약 상담 실전",
-        url: "http://naver.me/xOxXcFGE",
+        url: "https://naver.me/xOxXcFGE",
       },
       {
         id: "consult_2",
@@ -145,7 +128,7 @@ const HERBAL_VIDEOS: VideoSection[] = [
         id: "guide_1",
         title: "한약 복용법 설명",
         subtitle: "한약 및 공진단 올바른 복용법과 명현·호전 반응 안내",
-        url: "http://naver.me/Fk7iCMq6",
+        url: "https://naver.me/Fk7iCMq6",
       },
       {
         id: "guide_2",
@@ -166,7 +149,7 @@ const HERBAL_VIDEOS: VideoSection[] = [
         id: "pulse_1",
         title: "중간 진맥",
         subtitle: "중간 진맥 점검 및 후속 처방 브릿지 상담",
-        url: "http://naver.me/GvcCCdk9",
+        url: "https://naver.me/GvcCCdk9",
       },
     ],
   },

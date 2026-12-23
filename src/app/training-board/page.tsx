@@ -1,13 +1,25 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import PPTViewer from "@/components/PPTViewer";
 import { Presentation, FolderOpen, Tag } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+interface TrainingMaterial {
+  id: string;
+  category: string;
+  title: string;
+  description: string;
+  type: "iframe" | "slides";
+  iframeUrl?: string;
+  slides?: string[];
+  coverImage: string;
+  needsUrlUpdate?: boolean;
+}
+
 // 통합된 PPT 자료실 데이터
-const trainingMaterials = [
+const trainingMaterials: TrainingMaterial[] = [
   {
     id: "rec-ppt-1",
     category: "접수실",
@@ -21,10 +33,11 @@ const trainingMaterials = [
     id: "trt-ppt-1",
     category: "치료실",
     title: "치료실 교육",
-    description: "물리치료 및 환자 케어 등 치료실 실무에 대한 전용 교육 자료입니다.",
+    description: "물리치료 및 환자 케어 등 치료실 실무에 대한 전용 교육 자료입니다. (현재 접수실 링크와 동일 — 치료실 전용 링크 교체 권장)",
     type: "iframe",
     iframeUrl: "https://drive.google.com/file/d/1PnxcJALkIxDV7pfKNT0dsR3e96jWhR09/preview",
-    coverImage: "/treatment_therapy.png"
+    coverImage: "/treatment_therapy.png",
+    needsUrlUpdate: true
   },
   {
     id: "mgr-ppt-1",
@@ -39,9 +52,17 @@ const trainingMaterials = [
 
 export default function TrainingBoardPage() {
   const [selectedCategory, setSelectedCategory] = useState("전체");
-  const [selectedMaterial, setSelectedMaterial] = useState<typeof trainingMaterials[0] | null>(null);
+  const [selectedMaterial, setSelectedMaterial] = useState<TrainingMaterial | null>(null);
 
   const categories = ["전체", "접수실", "치료실", "실장"];
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const cat = new URLSearchParams(window.location.search).get("category");
+    if (cat && categories.includes(cat)) {
+      setSelectedCategory(cat);
+    }
+  }, []);
   
   const filteredMaterials = selectedCategory === "전체" 
     ? trainingMaterials 
@@ -138,8 +159,11 @@ export default function TrainingBoardPage() {
                             <Presentation size={18} /> PPT 보기
                           </div>
                         </div>
-                        <div className="absolute top-4 left-4 bg-black/60 backdrop-blur-md text-white px-2.5 py-1.5 rounded-lg text-xs font-bold border border-white/10 shadow-lg">
-                          {(selectedMaterial as any)?.type === "iframe" || (material as any).type === "iframe" ? "구글 슬라이드" : `슬라이드 ${material.slides?.length || 0}장`}
+                        <div className="absolute top-4 left-4 bg-black/60 backdrop-blur-md text-white px-2.5 py-1.5 rounded-lg text-xs font-bold border border-white/10 shadow-lg flex items-center gap-1.5">
+                          <span>{material.type === "iframe" ? "구글 슬라이드" : `슬라이드 ${material.slides?.length || 0}장`}</span>
+                          {material.needsUrlUpdate && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">링크 확인 필요</span>
+                          )}
                         </div>
                         <div className="absolute top-4 right-4 bg-emerald-600/90 text-amber-300 backdrop-blur-md px-2.5 py-1.5 rounded-lg text-xs font-black border border-emerald-500/30 shadow-lg">
                           {material.category}

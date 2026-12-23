@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
+    "audit:security": "node scripts/security-audit.mjs",
+    "prebuild": "npm run audit:security",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

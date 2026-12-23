@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useState, ReactNode, useEffect, Suspense } from "react";
 import { useSession } from "next-auth/react";
-import { supabase } from "@/lib/supabase";
 import { useSearchParams } from "next/navigation";
 
 export interface DataMetrics {
@@ -77,6 +76,8 @@ export interface DataMetrics {
     totalRevenue: number;
     insuranceClaim: number;
     copay: number;
+    autoClaim?: number;
+    workerClaim?: number;
     nonCovered: number;
     receivables: number;
     discountTotal: number;
@@ -152,35 +153,27 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
   // Load Initial Data (Supabase & LocalStorage Fallback)
   useEffect(() => {
     const loadData = async () => {
-      // 1. Try Supabase first if logged in
+      // 1. Load via server-only authenticated API (never query clinic_metrics from browser)
       if (session?.user?.email) {
         try {
-          let targetEmail = session.user.email.toLowerCase();
           const masterEmail = (process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com").toLowerCase();
-          let isImpersonating = false;
-          
-          if (targetEmail === masterEmail) {
-            const viewAs = viewAsParam || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('viewAs') : null);
-            if (viewAs) {
-              targetEmail = viewAs.toLowerCase();
-              isImpersonating = true;
-            }
-          }
+          const currentEmail = session.user.email.toLowerCase();
+          const viewAs =
+            currentEmail === masterEmail
+              ? viewAsParam || (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("viewAs") : null)
+              : null;
 
           let dbData = null;
-
-          if (isImpersonating) {
-            const res = await fetch(`/api/master-data?email=${encodeURIComponent(targetEmail)}`);
-            if (res.ok) {
-              const json = await res.json();
-              dbData = json.data;
-            }
-          } else {
-            const { data, error } = await supabase
-              .from('clinic_metrics')
-              .select('month, metrics')
-              .or(`user_id.eq.${targetEmail},user_email.eq.${targetEmail}`);
-            dbData = data;
+          const query = viewAs ? `?viewAs=${encodeURIComponent(viewAs.toLowerCase())}` : "";
+          const res = await fetch(`/api/clinic-metrics${query}`, { cache: "no-store" });
+          if (res.ok) {
+            const json = await res.json();
+            dbData = json.data;
+          } else if (res.status === 403 && currentEmail !== masterEmail) {
+            // Unapproved or staff accounts should not read stale clinic metrics from localStorage
+            setStateMonthlyData({});
+            setIsLoaded(true);
+            return;
           }
 
           if (dbData) {
@@ -188,19 +181,15 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
             dbData.forEach((row: { month: string; metrics: DataMetrics }) => {
               transformed[row.month] = row.metrics;
             });
-            
+
             setStateMonthlyData(transformed);
             updateSelectedMonths(transformed);
-            
-            // If logged in and Supabase returned [], it means the user has NO data.
-            // We should overwrite local storage to prevent stale fallback.
             localStorage.setItem("barun_data_metrics_v3", JSON.stringify(transformed));
-            
             setIsLoaded(true);
             return;
           }
         } catch (e) {
-          console.error("Supabase load error:", e);
+          console.error("Clinic metrics load error:", e);
         }
       }
 
@@ -348,54 +337,53 @@ export const DataProvider = ({ children }: { children: ReactNode }) => {
 
     setTimeout(async () => {
       if (session?.user?.email && finalMetrics) {
-        let targetEmail = session.user.email.toLowerCase();
-        let targetName = session.user.name || '';
         const masterEmail = (process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com").toLowerCase();
-        let isImpersonating = false;
-        
-        if (targetEmail === masterEmail && typeof window !== 'undefined') {
-          const urlParams = new URLSearchParams(window.location.search);
-          const viewAs = urlParams.get('viewAs');
-          if (viewAs) {
-            targetEmail = viewAs.toLowerCase();
-            targetName = '마스터 (관리자 대행)';
-            isImpersonating = true;
-          }
-        }
+        const isMasterUser = session.user.email.toLowerCase() === masterEmail;
+        const viewAs =
+          isMasterUser && typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("viewAs")?.toLowerCase() || ""
+            : "";
+        const isImpersonating = Boolean(isMasterUser && viewAs && viewAs !== session.user.email.toLowerCase());
 
         try {
-          await supabase.from('clinic_metrics').upsert({
-            user_id: targetEmail,
-            user_email: targetEmail,
-            user_name: targetName,
-            month: month,
-            metrics: finalMetrics
-          }, { onConflict: 'user_id,month' });
-          
+          const saveRes = await fetch("/api/clinic-metrics", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              month,
+              metrics: finalMetrics,
+              ...(isImpersonating ? { viewAs } : {}),
+            }),
+          });
+
+          if (!saveRes.ok) {
+            console.error("Clinic metrics save error:", await saveRes.text());
+          }
+
           if (isManualUpload && !isImpersonating) {
-            let emrType = '알 수 없음';
-            if (newData.okchartData) emrType = '오케이차트';
-            else if (newData.hanchartData) emrType = '한차트';
-            else if (newData.hanisarangData) emrType = '한의사랑';
-            else if (newData.donguibogamData) emrType = '동의보감';
+            let emrType = "알 수 없음";
+            if (newData.okchartData) emrType = "오케이차트";
+            else if (newData.hanchartData) emrType = "한차트";
+            else if (newData.hanisarangData) emrType = "한의사랑";
+            else if (newData.donguibogamData) emrType = "동의보감";
 
             try {
               await fetch("/api/master/notifications", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  user: session.user.name || '사용자',
+                  user: session.user.name || "사용자",
                   email: session.user.email,
                   month,
-                  emrType
-                })
+                  emrType,
+                }),
               });
             } catch (notifyErr) {
               console.error("알림 발송 실패:", notifyErr);
             }
           }
         } catch (e) {
-          console.error("Supabase save error:", e);
+          console.error("Clinic metrics save error:", e);
         }
       }
     }, 10);

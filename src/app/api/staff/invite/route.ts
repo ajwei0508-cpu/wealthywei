@@ -1,39 +1,31 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/authOptions";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { requireClinicAuth, supabaseAdmin } from "@/lib/serverSecurity";
 
 function generateCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // removed confusing I,1,O,0
-  let code = '';
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // removed confusing I,1,O,0
+  let code = "";
   for (let i = 0; i < 6; i++) {
     code += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return code;
 }
 
-export async function GET(req: Request) {
+export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireClinicAuth({ allowStaff: false, requireApproved: true });
+    if (!auth.ok) return auth.response;
 
-    const parentEmail = session.user.email.toLowerCase();
+    const parentEmail = auth.clinicEmail;
 
-    // Fetch active invite codes
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from("invite_codes")
-      .select("*")
+      .select("code, parent_email, expires_at, created_at")
       .eq("parent_email", parentEmail)
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false });
 
     if (error) {
-      if (error.code === '42P01') return NextResponse.json({ data: [] });
+      if (error.code === "42P01") return NextResponse.json({ data: [] });
       throw error;
     }
 
@@ -45,28 +37,29 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireClinicAuth({ allowStaff: false, requireApproved: true });
+    if (!auth.ok) return auth.response;
 
-    const parentEmail = session.user.email.toLowerCase();
-    const body = await req.json();
-    const hours = parseInt(body.hours) || 24;
+    const parentEmail = auth.clinicEmail;
+    const body = await req.json().catch(() => ({}));
+    const rawHours = parseInt(body.hours, 10);
+    const hours = Number.isFinite(rawHours) ? Math.min(Math.max(rawHours, 1), 168) : 24;
 
     const expiresAt = new Date();
     expiresAt.setHours(expiresAt.getHours() + hours);
 
     const code = generateCode();
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from("invite_codes")
       .insert([
         {
           code,
           parent_email: parentEmail,
-          expires_at: expiresAt.toISOString()
-        }
+          expires_at: expiresAt.toISOString(),
+        },
       ])
-      .select()
+      .select("code, parent_email, expires_at, created_at")
       .single();
 
     if (error) throw error;
@@ -79,16 +72,16 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireClinicAuth({ allowStaff: false, requireApproved: true });
+    if (!auth.ok) return auth.response;
 
-    const parentEmail = session.user.email.toLowerCase();
+    const parentEmail = auth.clinicEmail;
     const { searchParams } = new URL(req.url);
-    const code = searchParams.get('code');
+    const code = searchParams.get("code");
 
     if (!code) return NextResponse.json({ error: "Code required" }, { status: 400 });
 
-    const { error } = await supabase
+    const { error } = await supabaseAdmin
       .from("invite_codes")
       .delete()
       .eq("code", code)

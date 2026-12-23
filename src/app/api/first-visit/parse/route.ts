@@ -18,13 +18,47 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ hint: {} as AiColumnMappingHint });
     }
 
-    // 개인정보 최소화를 위해 샘플에서 성명/주민번호/전화번호 패턴 마스킹
-    const maskedSample = sampleRows.map((row) =>
-      (row || []).map((cell) => {
+    // 개인정보(PIPA 제23조·제28조의8 국외이전) 보호를 위한 철저한 비식별화 마스킹
+    // 성명·차트번호·주민번호·전화번호·이메일을 해외 LLM 전송 전 완전 치환 (컬럼 인덱스 매핑 정확도는 100% 유지)
+    const isNameHeader = (h: string) =>
+      /(이름|성명|환자명|수진자명|고객명|보호자명|담당|소개자)/.test(String(h || "").replace(/\s+/g, ""));
+    const isChartHeader = (h: string) =>
+      /(차트|챠트|등록번호|병록번호|환자번호|고객번호)/.test(String(h || "").replace(/\s+/g, ""));
+    const isPhoneHeader = (h: string) =>
+      /(전화|휴대|핸드폰|연락처|mobile|phone|tel)/i.test(String(h || "").replace(/\s+/g, ""));
+    const isBirthOrRrnHeader = (h: string) =>
+      /(주민|생년|birth|rrn)/i.test(String(h || "").replace(/\s+/g, ""));
+
+    const maskedSample = sampleRows.map((row, rowIdx) =>
+      (row || []).map((cell, colIdx) => {
         const s = String(cell ?? "").trim();
-        if (/^\d{6}-?[1-8]\d{6}$/.test(s)) return s.slice(0, 8) + "******";
-        if (/^01[016789]-?\d{3,4}-?\d{4}$/.test(s)) return "010-****-****";
-        return s.slice(0, 60);
+        if (!s) return "";
+        const h = headers[colIdx] || "";
+
+        if (/^\d{6}[-\s]?[1-8]\d{6}$/.test(s) || (isBirthOrRrnHeader(h) && /\d{6}/.test(s))) {
+          return "******-*******";
+        }
+        if (/^0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}$/.test(s) || (isPhoneHeader(h) && /\d{4,}/.test(s))) {
+          return "010-****-****";
+        }
+        if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(s)) {
+          return "[email_masked]";
+        }
+        if (isNameHeader(h) && s.length >= 2 && s.length <= 10 && !isNameHeader(s)) {
+          return `환자_${String(rowIdx + 1).padStart(2, "0")}`;
+        }
+        if (isChartHeader(h) && /\d+/.test(s) && !isChartHeader(s)) {
+          return `CHART_${String(rowIdx + 1).padStart(2, "0")}`;
+        }
+        // Fallback: mask standalone 2~4 char Korean personal names outside known clinical keywords
+        const clinicalTerms = /^(초진|재진|재초진|신환|구환|건보|자보|비급여|일반|산재|남|여|남성|여성|유|무|한약|침|부항|추나|약침|뜸|요통|두통|어깨|무릎|목|허리|소화|불면|비염|다이어트|성장|탈모)$/;
+        if (/^[가-힣]{2,4}$/.test(s) && !clinicalTerms.test(s) && !/(동|구|시|읍|면|치료|검사|상담|처방|결제|예약|내원|청구|급여|본인|합계|성명|이름)$/.test(s)) {
+          return `[텍스트_${s.length}자]`;
+        }
+        return s
+          .replace(/\b\d{6}[-\s]?[1-8]\d{6}\b/g, "******-*******")
+          .replace(/\b0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}\b/g, "010-****-****")
+          .slice(0, 40);
       })
     );
 

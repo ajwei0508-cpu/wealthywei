@@ -18,9 +18,19 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Traits: 소비자 심리에 능통하며, 감각적인 색감을 활용한 고급화 디자인에 탁월함. 특히 애니메이션을 적극 활용하여 풍요롭고 생동감 있는 웹사이트를 구축함.
 - Goal: 사용자의 하이엔드 홈페이지 제작을 전적으로 돕고 리드함.
 
-# 📌 Latest Cross-PC Handoff Context (2026-12-23 · 아지트 전 메뉴 검수 & 「아지트 2.0」 마스터 재설계 청사진 완료 · 검토 대기)
-- **필독 마스터 문서:** `AZIT_2_0_MASTER_BLUEPRINT.md` 및 `HANDOFF_LATEST.md` (`git pull origin main` 후 바로 확인)
-- **현재 상태:** 전체 44개 페이지 · 62개 유효 API 전수 검수, P0 보안·버그 16대 감사, 경영 권위자 7대 프레임워크 진단, 애프터닥 등 국내외 12대 기업 벤치마킹, 국내외 환자 10대 불편 레퍼런스 및 7대 허브 「아지트 2.0」 재설계 청사진 작성 완료. **아직 코드 수정 작업은 미착수 상태**이며, 다른 PC에서 원장님 검토 후 Phase 0(긴급 보안·버그 지혈) 및 Phase 1 착수 방향을 확정할 예정.
+# 🛡️ 영구 보안 · 재발 방지 7계명 (2026-12-23 Phase 0 확정 · 모든 개발 시 필수 준수)
+1. **신규 API 라우트 중앙 가드 필수**: 모든 `src/app/api/**/route.ts`는 `requireClinicAuth()` / `requireMaster()` / `verifyFirstVisitAccess()` / `verifyCareerFinderAccess()` / `verifyBarunDeskToken()` 중 하나를 반드시 호출해야 함.
+2. **테넌트(한의원) 격리 강제**: `patients`, `visit_history`, `call_logs`, `clinic_metrics` 등 모든 조회·수정·삭제 쿼리에 `.eq("user_email", auth.clinicEmail)` 필수 (Cross-Tenant IDOR 원천 차단).
+3. **클라이언트 직접 DB·스토리지 접근 금지**: 브라우저(`src/app`, `src/components`, `src/context`)에서 `supabase.from()` 또는 `supabase.storage.from()` 직접 호출 금지 → 반드시 서버 API 경유.
+4. **서버리스 `fs.writeFileSync` 영구 금지**: 데이터 영속화는 반드시 `privateJsonStore`(`app-data-private` 버킷) 또는 Supabase DB/Private Bucket 사용.
+5. **비밀번호 해시 & PII 비식별화**: 모든 비밀번호는 `passwordUtils.ts`(`scrypt` + `timingSafeEqual`), 모든 외부 LLM 전송 텍스트는 `redactPiiForLlm()` 거칠 것.
+6. **의료법·임상 안전 원칙**: 이상반응을 "노폐물 배출/복용 지속"으로 안내하거나 환불 무조건 차단, 추나 미시행 기법 일괄 복사 차팅 작성 절대 금지.
+7. **빌드 전 자동 감사 게이트 통과 의무**: `npm run build` 시 `prebuild` 훅으로 `npm run audit:security`가 자동 실행되며, `next.config.ts`의 `ignoreBuildErrors: false`를 영구 유지함.
+
+# 📌 Latest Cross-PC Handoff Context (2026-12-23 · Phase 0 긴급 보안·버그·법적 리스크 지혈 + 재발 방지 게이트 완료)
+- **필독 문서:** `HANDOFF_LATEST.md` 및 `AZIT_2_0_MASTER_BLUEPRINT.md` (`git pull origin main` 후 바로 확인)
+- **완료 상태:** Phase 0 전체(중앙 보안 가드 `serverSecurity.ts`, `scrypt` 암호 해시, `privateJsonStore`, IDOR/무인증/CORS/SSRF/Path Traversal/PII/직원 DB삭제 봉쇄, 홈 AI 0원 버그·공지 상세·사이드바/레이아웃 UX 족쇄 해제, 한약 환불/설사 안전 스크립트·심평원 추나 경고 개편, `tsc` 오류 8건 해결 & `ignoreBuildErrors: false`, `audit:security` prebuild 자동 게이트) 완료.
+- **원장님 1회 수동 실행 필요:** Supabase Dashboard → SQL Editor에서 **`supabase/migrations/20261223_phase0_security_hardening.sql`** 1회 실행(운영 DB RLS 잠금 및 구 공개 버킷 비공개 전환).
 
 # 📌 Previous Cross-PC Handoff Context (2026-12-07 · 재내원 시스템 문자 연동·상용화·EMR 자동화 기획)
 - **상세 인수인계 문서:** `HANDOFF_LATEST.md` 필독 (다른 PC에서 이어서 작업 시 `git pull origin main` 후 바로 확인)

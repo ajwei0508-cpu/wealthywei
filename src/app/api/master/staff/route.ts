@@ -1,55 +1,46 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/authOptions";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { requireMaster, supabaseAdmin } from "@/lib/serverSecurity";
 
 function generateCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
   for (let i = 0; i < 6; i++) {
     code += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return code;
 }
 
-export async function GET(req: Request) {
+export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-    const masterEmail = process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com";
-    if (session?.user?.email?.toLowerCase() !== masterEmail.toLowerCase()) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireMaster();
+    if (!auth.ok) return auth.response;
 
-    const { data: staffData, error: staffError } = await supabase
+    // Never expose staff password hashes/plaintexts to client
+    const { data: staffData, error: staffError } = await supabaseAdmin
       .from("staff_accounts")
-      .select("*")
+      .select("id, parent_email, phone, name, clinic_name, created_at, is_blocked, allowed_ips")
       .order("created_at", { ascending: false });
 
-    if (staffError && staffError.code !== '42P01') throw staffError;
+    if (staffError && staffError.code !== "42P01") throw staffError;
 
-    const { data: inviteData, error: inviteError } = await supabase
+    const { data: inviteData, error: inviteError } = await supabaseAdmin
       .from("invite_codes")
-      .select("*")
+      .select("code, parent_email, expires_at, created_at")
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false });
 
-    if (inviteError && inviteError.code !== '42P01') throw inviteError;
+    if (inviteError && inviteError.code !== "42P01") throw inviteError;
 
-    const { data: progressData, error: progressError } = await supabase
+    const { data: progressData, error: progressError } = await supabaseAdmin
       .from("video_progress")
       .select("*");
-      
-    if (progressError && progressError.code !== 'PGRST205') throw progressError;
 
-    return NextResponse.json({ 
-      staff: staffData || [], 
+    if (progressError && progressError.code !== "PGRST205") throw progressError;
+
+    return NextResponse.json({
+      staff: staffData || [],
       invites: inviteData || [],
-      progress: progressData || []
+      progress: progressData || [],
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -59,31 +50,29 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   // Master generates invite code on behalf of a clinic
   try {
-    const session = await getServerSession(authOptions);
-    const masterEmail = process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com";
-    if (session?.user?.email?.toLowerCase() !== masterEmail.toLowerCase()) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireMaster();
+    if (!auth.ok) return auth.response;
 
     const body = await req.json();
     const { targetEmail, hours } = body;
     if (!targetEmail) return NextResponse.json({ error: "Target email required" }, { status: 400 });
 
+    const safeHours = Math.min(Math.max(parseInt(hours, 10) || 24, 1), 168);
     const expiresAt = new Date();
-    expiresAt.setHours(expiresAt.getHours() + (hours || 24));
+    expiresAt.setHours(expiresAt.getHours() + safeHours);
 
     const code = generateCode();
 
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from("invite_codes")
       .insert([
         {
           code,
-          parent_email: targetEmail.toLowerCase(),
-          expires_at: expiresAt.toISOString()
-        }
+          parent_email: String(targetEmail).toLowerCase().trim(),
+          expires_at: expiresAt.toISOString(),
+        },
       ])
-      .select()
+      .select("code, parent_email, expires_at, created_at")
       .single();
 
     if (error) throw error;
@@ -97,21 +86,15 @@ export async function POST(req: Request) {
 export async function DELETE(req: Request) {
   // Master deletes a staff account
   try {
-    const session = await getServerSession(authOptions);
-    const masterEmail = process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com";
-    if (session?.user?.email?.toLowerCase() !== masterEmail.toLowerCase()) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireMaster();
+    if (!auth.ok) return auth.response;
 
     const { searchParams } = new URL(req.url);
-    const id = searchParams.get('id');
+    const id = searchParams.get("id");
 
     if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
 
-    const { error } = await supabase
-      .from("staff_accounts")
-      .delete()
-      .eq("id", id);
+    const { error } = await supabaseAdmin.from("staff_accounts").delete().eq("id", id);
 
     if (error) throw error;
 

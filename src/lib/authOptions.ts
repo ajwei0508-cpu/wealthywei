@@ -2,6 +2,8 @@ import { NextAuthOptions } from "next-auth";
 import KakaoProvider from "next-auth/providers/kakao";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { SupabaseAdapter } from "@next-auth/supabase-adapter";
+import { hashPassword, timingSafeEqualString, verifyPassword } from "@/lib/passwordUtils";
+import { MASTER_EMAIL } from "@/lib/serverSecurity";
 
 /**
  * NextAuth Configuration - Refined & Robust Setup (v2)
@@ -31,7 +33,7 @@ export const authOptions: NextAuthOptions = {
     KakaoProvider({
       clientId: process.env.KAKAO_CLIENT_ID || "",
       clientSecret: process.env.KAKAO_CLIENT_SECRET || "",
-      allowDangerousEmailAccountLinking: true,
+      allowDangerousEmailAccountLinking: false,
       
       /**
        * Robust Profile Mapping
@@ -71,7 +73,7 @@ export const authOptions: NextAuthOptions = {
 
           const { data, error } = await supabase
             .from("staff_accounts")
-            .select("*")
+            .select("id, name, phone, password, parent_email, clinic_name, is_blocked")
             .eq("phone", credentials.phone.replace(/-/g, ""))
             .single();
 
@@ -81,13 +83,28 @@ export const authOptions: NextAuthOptions = {
             throw new Error("보안 정책에 의해 해당 계정의 접속이 차단되었습니다.");
           }
 
-          if (data.password === credentials.password) {
+          const check = verifyPassword(credentials.password, data.password);
+          if (check.valid) {
+            // Seamlessly upgrade legacy plaintext password to scrypt hash on login
+            if (check.needsRehash) {
+              try {
+                await supabase
+                  .from("staff_accounts")
+                  .update({ password: hashPassword(credentials.password) })
+                  .eq("id", data.id);
+              } catch (rehashErr) {
+                console.error("Failed to rehash legacy staff password:", rehashErr);
+              }
+            }
+
             return {
               id: data.id,
               name: data.name,
               email: `staff_${data.phone}@bareun.app`, // fake email to satisfy NextAuth
               // @ts-ignore
               role: "staff",
+              // @ts-ignore
+              phone: data.phone,
               parent_email: data.parent_email,
               clinic_name: data.clinic_name
             };
@@ -107,14 +124,20 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.password) return null;
-        
-        const expectedPassword = process.env.MASTER_PASSWORD || "master1234!";
-        if (credentials.password === expectedPassword) {
-          const masterEmail = process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com";
+
+        const envPassword = process.env.MASTER_PASSWORD;
+        if (!envPassword) {
+          if (process.env.NODE_ENV === "production") {
+            console.error("[auth] MASTER_PASSWORD is not set in production. Master login denied.");
+            return null;
+          }
+        }
+        const expectedPassword = envPassword || "master1234!";
+        if (timingSafeEqualString(credentials.password, expectedPassword)) {
           return {
             id: "master",
             name: "최고 관리자",
-            email: masterEmail,
+            email: MASTER_EMAIL,
             // @ts-ignore
             role: "master"
           };
@@ -185,6 +208,8 @@ export const authOptions: NextAuthOptions = {
           token.parent_email = user.parent_email;
           // @ts-ignore
           token.clinic_name = user.clinic_name;
+          // @ts-ignore
+          token.phone = user.phone;
         }
       }
       return token;
@@ -246,14 +271,84 @@ export const authOptions: NextAuthOptions = {
             console.error("Session permission fetch error:", e);
           }
         } else {
+          // Staff real-time revocation & parent director approval check (zero 30-day stale access)
+          const rawPhone = String((token as any).phone || "").replace(/[^0-9]/g, "");
+          const emailPhoneMatch = String(token.email || "").match(/^staff_(\d+)@/);
+          const lookupPhone = rawPhone || (emailPhoneMatch ? emailPhoneMatch[1] : "");
+
           // @ts-ignore
-          session.user.approvalStatus = 'approved';
-          // @ts-ignore
-          session.user.approvedCategories = ['treatment']; // Staff only gets treatment videos by default
+          session.user.phone = lookupPhone || undefined;
           // @ts-ignore
           session.user.clinicName = token.clinic_name;
           // @ts-ignore
           session.user.realName = token.name;
+
+          try {
+            const { createClient } = await import("@supabase/supabase-js");
+            const supabase = createClient(
+              process.env.NEXT_PUBLIC_SUPABASE_URL!,
+              process.env.SUPABASE_SERVICE_ROLE_KEY!
+            );
+
+            if (!lookupPhone) {
+              // @ts-ignore
+              session.user.approvalStatus = "blocked";
+              // @ts-ignore
+              session.user.isBlocked = true;
+              // @ts-ignore
+              session.user.approvedCategories = [];
+            } else {
+              const { data: staffRow, error: staffErr } = await supabase
+                .from("staff_accounts")
+                .select("parent_email, phone, name, clinic_name, is_blocked")
+                .eq("phone", lookupPhone)
+                .single();
+
+              if (staffErr || !staffRow || staffRow.is_blocked) {
+                // @ts-ignore
+                session.user.approvalStatus = "blocked";
+                // @ts-ignore
+                session.user.isBlocked = true;
+                // @ts-ignore
+                session.user.approvedCategories = [];
+              } else {
+                const parentEmail = String(staffRow.parent_email || "").toLowerCase().trim();
+                let parentApproved = parentEmail === MASTER_EMAIL;
+                if (!parentApproved && parentEmail) {
+                  const { data: parentPerm } = await supabase
+                    .from("user_permissions")
+                    .select("approval_status")
+                    .eq("user_email", parentEmail)
+                    .single();
+                  parentApproved = parentPerm?.approval_status === "approved";
+                }
+
+                // @ts-ignore
+                session.user.parent_email = parentEmail;
+                // @ts-ignore
+                session.user.phone = staffRow.phone;
+                // @ts-ignore
+                session.user.clinicName = staffRow.clinic_name || token.clinic_name;
+                // @ts-ignore
+                session.user.realName = staffRow.name || token.name;
+                // @ts-ignore
+                session.user.approvalStatus = parentApproved ? "approved" : "pending";
+                // @ts-ignore
+                session.user.isBlocked = false;
+                // @ts-ignore
+                session.user.approvedCategories = parentApproved ? ["treatment"] : [];
+              }
+            }
+          } catch (e) {
+            console.error("Staff session verification error:", e);
+            // Fail closed on verification error
+            // @ts-ignore
+            session.user.approvalStatus = "blocked";
+            // @ts-ignore
+            session.user.isBlocked = true;
+            // @ts-ignore
+            session.user.approvedCategories = [];
+          }
         }
       }
       return session;

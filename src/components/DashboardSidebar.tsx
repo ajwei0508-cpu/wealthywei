@@ -238,7 +238,7 @@ export default function DashboardSidebar() {
       items: [
         { label: "접수실 영상 교육", url: "/employee/reception" },
         { label: "치료실 영상 교육", url: "/employee/treatment" },
-        { label: "실장 시뮬레이션", url: "https://gemini.google.com/customize/skills/d/1N7pxEmsjqjMMivv00CLEUAQl8MAVwGTJ?usp=sharing" },
+        { label: "실장 시뮬레이션", url: "/training-board?category=실장" },
         { label: "교육 자료실 (PPT)", url: "/training-board" }
       ] 
     },
@@ -501,14 +501,6 @@ export default function DashboardSidebar() {
             >
               <div className="mb-1 space-y-1 pl-4 pt-1">
                  <Link 
-                   href="/first-visit" 
-                   className={`flex items-center gap-2 py-2 text-[12px] transition-colors ${pathname.startsWith('/first-visit') ? 'text-amber-300 font-bold' : 'text-white/50 hover:text-amber-300'}`}
-                 >
-                    <div className="w-1 h-[1px] bg-white/20"></div>
-                    초진 시스템
-                    <Sparkles size={10} className="text-amber-400 opacity-50" />
-                 </Link>
-                 <Link 
                    href="/employee/reception" 
                    className={`flex items-center gap-2 py-2 text-[12px] transition-colors ${pathname.startsWith('/employee/reception') ? 'text-amber-300 font-bold' : 'text-white/50 hover:text-amber-300'}`}
                  >
@@ -522,6 +514,14 @@ export default function DashboardSidebar() {
                  >
                     <div className="w-1 h-[1px] bg-white/20"></div>
                     치료실교육
+                    <Sparkles size={10} className="text-amber-400 opacity-50" />
+                 </Link>
+                 <Link 
+                   href="/training-board" 
+                   className={`flex items-center gap-2 py-2 text-[12px] transition-colors ${pathname.startsWith('/training-board') ? 'text-amber-300 font-bold' : 'text-white/50 hover:text-amber-300'}`}
+                 >
+                    <div className="w-1 h-[1px] bg-white/20"></div>
+                    교육 자료실 (PPT)
                     <Sparkles size={10} className="text-amber-400 opacity-50" />
                  </Link>
               </div>
@@ -696,40 +696,43 @@ export default function DashboardSidebar() {
             </NavItem>
           )}
 
-          {/* 6. 바른마케팅 */}
-          <NavItem 
-            icon={Megaphone} 
-            label="바른마케팅" 
-            isOpen={isMarketingOpen}
-            onClick={() => setIsMarketingOpen(prev => !prev)}
-            hasNew={true}
-          >
-            <div className="space-y-1">
-              <button 
-                type="button"
-                onClick={() => openGeminiPopup("https://gemini.google.com/customize/skills/d/1b_8vPBnItEWf4TNdSOrCCThIQJXAdyqk?usp=sharing", "gemini_place_review")}
-                className="w-full flex items-center justify-between py-2 text-[12px] text-white/70 hover:text-amber-300 transition-colors group cursor-pointer text-left"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="w-1 h-[1px] bg-white/20 group-hover:bg-amber-400 transition-colors"></div>
-                  플레이스 리뷰
-                </div>
-                <Sparkles size={11} className="text-amber-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-              </button>
+          {/* 6. 바른마케팅 (Directors with consulting approval & Master only) */}
+          {userRole !== 'staff' && (
+            <NavItem 
+              icon={Megaphone} 
+              label="바른마케팅" 
+              isLocked={!isConsultingApproved && !isMaster}
+              isOpen={isMarketingOpen}
+              onClick={() => setIsMarketingOpen(prev => !prev)}
+              hasNew={true}
+            >
+              <div className="space-y-1">
+                <button 
+                  type="button"
+                  onClick={() => openGeminiPopup("https://gemini.google.com/customize/skills/d/1b_8vPBnItEWf4TNdSOrCCThIQJXAdyqk?usp=sharing", "gemini_place_review")}
+                  className="w-full flex items-center justify-between py-2 text-[12px] text-white/70 hover:text-amber-300 transition-colors group cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="w-1 h-[1px] bg-white/20 group-hover:bg-amber-400 transition-colors"></div>
+                    플레이스 리뷰
+                  </div>
+                  <Sparkles size={11} className="text-amber-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                </button>
 
-              <button 
-                type="button"
-                onClick={() => openGeminiPopup("https://gemini.google.com/customize/skills/d/1N7pxEmsjqjMMivv00CLEUAQl8MAVwGTJ?usp=sharing", "gemini_blog_create")}
-                className="w-full flex items-center justify-between py-2 text-[12px] text-white/70 hover:text-amber-300 transition-colors group cursor-pointer text-left"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="w-1 h-[1px] bg-white/20 group-hover:bg-amber-400 transition-colors"></div>
-                  블로그 생성
-                </div>
-                <Sparkles size={11} className="text-amber-400 opacity-60 group-hover:opacity-100 transition-opacity" />
-              </button>
-            </div>
-          </NavItem>
+                <button 
+                  type="button"
+                  onClick={() => openGeminiPopup("https://gemini.google.com/customize/skills/d/1N7pxEmsjqjMMivv00CLEUAQl8MAVwGTJ?usp=sharing", "gemini_blog_create")}
+                  className="w-full flex items-center justify-between py-2 text-[12px] text-white/70 hover:text-amber-300 transition-colors group cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="w-1 h-[1px] bg-white/20 group-hover:bg-amber-400 transition-colors"></div>
+                    블로그 생성
+                  </div>
+                  <Sparkles size={11} className="text-amber-400 opacity-60 group-hover:opacity-100 transition-opacity" />
+                </button>
+              </div>
+            </NavItem>
+          )}
 
         </div>
 

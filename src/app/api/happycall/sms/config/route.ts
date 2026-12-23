@@ -30,24 +30,23 @@ async function computeRecoveryReport(
   const dryRunLogs = smsLogs.filter((l) => l.status === "DRY_RUN");
   const totalSmsCostKrw = liveLogs.reduce((acc, l) => acc + Number(l.cost_krw || 0), 0);
 
-  // Deduplicate sent patients (earliest live sent timestamp per patient_id)
-  const sentPatientMap = new Map<string, { sent_at: string; chart_no: string; patient_name: string }>();
+  // Track ALL live sent logs per patient so repeat sends are measured accurately
+  const sentPatientLogsMap = new Map<string, Array<{ sent_at: string; chart_no: string; patient_name: string }>>();
   for (const log of liveLogs) {
     if (!log.patient_id) continue;
-    const prev = sentPatientMap.get(log.patient_id);
-    if (!prev || new Date(log.sent_at) < new Date(prev.sent_at)) {
-      sentPatientMap.set(log.patient_id, {
-        sent_at: log.sent_at,
-        chart_no: log.chart_no || "",
-        patient_name: log.patient_name || "",
-      });
-    }
+    const list = sentPatientLogsMap.get(log.patient_id) || [];
+    list.push({
+      sent_at: log.sent_at,
+      chart_no: log.chart_no || "",
+      patient_name: log.patient_name || "",
+    });
+    sentPatientLogsMap.set(log.patient_id, list);
   }
 
   const returnedPatients: RevisitRecoveryReport["returnedPatients"] = [];
 
-  if (sentPatientMap.size > 0) {
-    const patientIds = Array.from(sentPatientMap.keys());
+  if (sentPatientLogsMap.size > 0) {
+    const patientIds = Array.from(sentPatientLogsMap.keys());
     const { data: visits } = await supabaseAdmin
       .from("visit_history")
       .select("patient_id, visit_date")
@@ -61,35 +60,47 @@ async function computeRecoveryReport(
       visitsByPatient.set(v.patient_id, list);
     }
 
-    for (const [pId, info] of sentPatientMap.entries()) {
-      const sentDateStr = new Date(new Date(info.sent_at).getTime() + 9 * 60 * 60 * 1000)
-        .toISOString()
-        .split("T")[0];
-      const sentMs = new Date(`${sentDateStr}T00:00:00Z`).getTime();
+    for (const [pId, logsList] of sentPatientLogsMap.entries()) {
+      const sortedLogs = [...logsList].sort(
+        (a, b) => new Date(b.sent_at).getTime() - new Date(a.sent_at).getTime()
+      );
       const visitDates = (visitsByPatient.get(pId) || []).sort();
 
-      const matchedVisit = visitDates.find((vd) => {
-        const vMs = new Date(`${vd}T00:00:00Z`).getTime();
-        const diffDays = Math.round((vMs - sentMs) / 86400000);
-        return diffDays >= 1 && diffDays <= 14;
-      });
+      let matchedInfo: { sent_at: string; chart_no: string; patient_name: string; visitDate: string; diffDays: number } | null = null;
+      for (const info of sortedLogs) {
+        const sentDateStr = new Date(new Date(info.sent_at).getTime() + 9 * 60 * 60 * 1000)
+          .toISOString()
+          .split("T")[0];
+        const sentMs = new Date(`${sentDateStr}T00:00:00Z`).getTime();
 
-      if (matchedVisit) {
-        const vMs = new Date(`${matchedVisit}T00:00:00Z`).getTime();
-        const diffDays = Math.round((vMs - sentMs) / 86400000);
+        const matchedVisit = visitDates.find((vd) => {
+          const vMs = new Date(`${vd}T00:00:00Z`).getTime();
+          const diffDays = Math.round((vMs - sentMs) / 86400000);
+          return diffDays >= 1 && diffDays <= 14;
+        });
+
+        if (matchedVisit) {
+          const vMs = new Date(`${matchedVisit}T00:00:00Z`).getTime();
+          const diffDays = Math.round((vMs - sentMs) / 86400000);
+          matchedInfo = { ...info, visitDate: matchedVisit, diffDays };
+          break;
+        }
+      }
+
+      if (matchedInfo) {
         returnedPatients.push({
           patient_id: pId,
-          chart_no: info.chart_no,
-          patient_name: info.patient_name,
-          sent_at: info.sent_at,
-          returned_visit_date: matchedVisit,
-          days_to_return: diffDays,
+          chart_no: matchedInfo.chart_no,
+          patient_name: matchedInfo.patient_name,
+          sent_at: matchedInfo.sent_at,
+          returned_visit_date: matchedInfo.visitDate,
+          days_to_return: matchedInfo.diffDays,
         });
       }
     }
   }
 
-  const uniquePatientsSent = sentPatientMap.size;
+  const uniquePatientsSent = sentPatientLogsMap.size;
   const returnedPatientsCount = returnedPatients.length;
   const recoveryRatePercent =
     uniquePatientsSent > 0

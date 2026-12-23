@@ -1,16 +1,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/authOptions";
-import { createClient } from "@supabase/supabase-js";
-import { evaluateHappyCallStage } from "@/lib/holidayUtils";
+import { evaluateHappyCallStage, getKstTodayDate } from "@/lib/holidayUtils";
 import { readClinicHappyCallStore } from "@/lib/happycallStore";
 import { normalizeKoreanPhone } from "@/lib/solapiClient";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { getKstDateString, requireClinicAuth, supabaseAdmin as supabase } from "@/lib/serverSecurity";
 
 // Helper for masking
 function maskName(name: string) {
@@ -34,18 +27,11 @@ function maskPhone(phone: string) {
 export async function GET(req: NextRequest) {
 
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireClinicAuth({ allowStaff: true });
+    if (!auth.ok) return auth.response;
 
-
-    const role = (session.user as any).role || "director";
-    const userEmail = role === "staff" 
-      ? (session.user as any).parent_email?.toLowerCase() 
-      : session.user.email.toLowerCase();
-    
-    const staffPhone = role === "staff" ? (session.user as any).phone : null;
+    const userEmail = auth.clinicEmail;
+    const staffPhone = auth.isStaff ? auth.staffPhone : null;
 
     if (!userEmail) {
       return NextResponse.json({ error: "No associated clinic email found" }, { status: 400 });
@@ -97,7 +83,7 @@ export async function GET(req: NextRequest) {
     const reservedByPhone = new Map<string, string>();
     try {
       const clinicStore = await readClinicHappyCallStore(userEmail);
-      const kstTodayStr = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
+      const kstTodayStr = getKstDateString();
       for (const r of clinicStore.reservations?.entries || []) {
         if (!r.reserved_date || r.reserved_date < kstTodayStr) continue;
         if (r.chart_no) {
@@ -136,8 +122,7 @@ export async function GET(req: NextRequest) {
       ? closedDaysParam.split(",").map(Number).filter(n => !isNaN(n))
       : [0]; // default: Sunday (일요일 휴진)
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = getKstTodayDate();
 
     const targets = [];
     const callLogsByPatient: Record<string, any[]> = {};
@@ -218,28 +203,28 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireClinicAuth({ allowStaff: true });
+    if (!auth.ok) return auth.response;
 
     const body = await req.json();
     const { patient_id, patient_ids, call_type, status, memo } = body;
 
-    const role = (session.user as any).role || "director";
-    const userEmail = role === "staff" 
-      ? (session.user as any).parent_email?.toLowerCase() 
-      : session.user.email.toLowerCase();
+    const userEmail = auth.clinicEmail;
+    const createdBy = auth.realName || auth.session.user?.name || "담당 직원";
 
-    if (!userEmail) {
-      return NextResponse.json({ error: "No associated clinic email found" }, { status: 400 });
-    }
-
-    const createdBy = (session.user as any).realName || session.user.name || "담당 직원";
-
-    // Handle batch insertion
+    // Handle batch insertion (only allow patients belonging to this clinic)
     if (patient_ids && Array.isArray(patient_ids) && patient_ids.length > 0) {
-      const rows = patient_ids.map((pId: string) => ({
+      const { data: ownedPatients } = await supabase
+        .from("patients")
+        .select("id")
+        .eq("user_email", userEmail)
+        .in("id", patient_ids);
+      const ownedIds = (ownedPatients || []).map((p: any) => p.id);
+      if (ownedIds.length === 0) {
+        return NextResponse.json({ error: "유효한 대상 환자가 없습니다." }, { status: 404 });
+      }
+
+      const rows = ownedIds.map((pId: string) => ({
         patient_id: pId,
         user_email: userEmail,
         call_type: call_type || "해피콜",
@@ -258,9 +243,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, count: rows.length, callLogs: data });
     }
 
-    // Single patient insertion
+    // Single patient insertion (verify ownership)
     if (!patient_id || !call_type || !status) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+
+    const { data: ownedPatient } = await supabase
+      .from("patients")
+      .select("id")
+      .eq("id", patient_id)
+      .eq("user_email", userEmail)
+      .single();
+    if (!ownedPatient) {
+      return NextResponse.json({ error: "해당 한의원의 환자가 아닙니다." }, { status: 404 });
     }
 
     // Insert call log

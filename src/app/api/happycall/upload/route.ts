@@ -1,12 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/authOptions";
-import { createClient } from "@supabase/supabase-js";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+import { requireClinicAuth, supabaseAdmin as supabase } from "@/lib/serverSecurity";
 
 async function fetchAll(table: string, email: string, selectFields: string) {
   let allData: any[] = [];
@@ -29,16 +22,10 @@ async function fetchAll(table: string, email: string, selectFields: string) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireClinicAuth({ allowStaff: true });
+    if (!auth.ok) return auth.response;
 
-    const role = (session.user as any).role || "director";
-    
-    const userEmail = role === "staff" 
-      ? (session.user as any).parent_email?.toLowerCase() 
-      : session.user.email.toLowerCase();
+    const userEmail = auth.clinicEmail;
     
     const body = await req.json();
     const { patientsData } = body;
@@ -146,18 +133,13 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function DELETE(req: NextRequest) {
+export async function DELETE() {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    // Critical: block staff accounts from wiping the entire clinic patient database
+    const auth = await requireClinicAuth({ allowStaff: false });
+    if (!auth.ok) return auth.response;
 
-    const role = (session.user as any).role || "director";
-
-    const userEmail = role === "staff" 
-      ? (session.user as any).parent_email?.toLowerCase() 
-      : session.user.email.toLowerCase();
+    const userEmail = auth.clinicEmail;
 
     await supabase.from("visit_history").delete().eq("user_email", userEmail);
     await supabase.from("call_logs").delete().eq("user_email", userEmail);

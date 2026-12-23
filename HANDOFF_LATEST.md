@@ -1,4 +1,31 @@
-# 📌 Latest Cross-PC Handoff (2026-12-23) — 아지트 전체 검수 & 「아지트 2.0」 전면 재설계 마스터 청사진 완료 (코드 미착수 · 검토 대기)
+# 📌 Latest Cross-PC Handoff (2026-12-23) — Phase 0 긴급 보안·버그·법적 리스크 지혈 & 영구 재발 방지 시스템 구축 완료
+
+- **작성일:** 2026-12-23
+- **마스터 설계 문서:** `AZIT_2_0_MASTER_BLUEPRINT.md`
+- **완료 범위:**
+  1. **중앙 보안 가드 & 재발 방지 게이트**:
+     - `src/lib/serverSecurity.ts` (`requireClinicAuth`, `requireMaster`, `sanitizeStorageSegment`, `redactPiiForLlm`, `validateSafeExternalUrl`, `getKstTodayDate`)
+     - `src/lib/passwordUtils.ts` (`scrypt` + `timingSafeEqual` + 기존 직원 평문 자동 재해싱)
+     - `src/lib/privateJsonStore.ts` (`app-data-private` 버킷 기반 JSON 영속화 — `fs.writeFileSync` 전면 제거)
+     - `scripts/security-audit.mjs` + `package.json` `prebuild` 훅 (앞으로 모든 빌드 전 63개 API 인증·DB직접접근·하드코딩키·금지문구·`fs.writeFileSync`·`ignoreBuildErrors` 자동 검증)
+  2. **P0/P1 보안 16대 위험군 완전 봉쇄**:
+     - IDOR(`happycall/contact`), 비로그인 AI Vision(`prescription/analyze-survey`), `clinic_metrics` 브라우저 직접 접근(`/api/clinic-metrics` 전환), `survey-materials` 공개 버킷+경로 탈출(`/api/upload` Private 프록시), 직원 전체 DB 삭제(`happycall/upload`·`reset`), `cards/*` 무인증+CORS `*`, `mybox-video` 무인증+SSRF+실명 노출, `first-visit/parse` PII 평문 해외전송, `staff_accounts` 평문 비밀번호 및 30일 퇴사자 세션 미차단, 셀프 초대코드 우회, `generate-blog` 마스터 미검증, `cron/backup-logs` Fail-Closed, `analytics`/`youtube`/`sgis`/`notices`/`requests`/`master/notifications`/`setup-profile-db` 인증·권한 봉쇄.
+  3. **치명 버그 & UX 족쇄 해제 & 법적·임상 안전 개편**:
+     - 홈 AI 비서 항시 0원(`"version"` 키 오인) 버그 수정 + 마크다운 렌더링 적용.
+     - 공지사항 상세 모달 열람 구현, 사이드바 `실장 시뮬레이션` URL 복붙 및 중복 `바른마케팅` 권한 수정, `/training-board` 직원 허용 및 링크 확인 안내.
+     - `DashboardLayout` 전역 `Ctrl+C`/우클릭/`select-none` 차단 해제 + 비로그인 오표시(`승인 대기 중`) 수정.
+     - 한약 환불/설사 스크립트(임상 안전·공정위 소비자분쟁해결기준 전면 개편), 한약 문자 한의원명 동적화, `director/charting` 오타/용량/내과/심평원 추나 일괄복붙 경고 개편, `consultation-system` 8단계 순화.
+     - 깨진 잔해 라우트 `[...nextauth\]route.ts` 삭제 + `tsc` 오류 8건 해결 + `next.config.ts` `ignoreBuildErrors: false` 복원.
+- **원장님 1회 수동 실행 체크리스트 (운영 보안 완성):**
+  - [ ] Supabase Dashboard → SQL Editor에서 **`supabase/migrations/20261223_phase0_security_hardening.sql`** 1회 실행 (운영 DB RLS 활성화 및 구 공개 버킷 `survey-materials`/`survey-files` 비공개 잠금)
+  - [ ] Vercel 환경변수 확인: `MASTER_PASSWORD`, `CRON_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXTAUTH_SECRET`
+- **아직 고민 중 (다음 의사결정 대기):**
+  - [ ] **1차 타겟 방향**: 바른한의원 본원 최우선 완성(A안) vs 전국 한의원 상용 SaaS 동시 설계(B안)
+  - [ ] **Phase 1 킬러 모듈 우선순위**: ① 커맨드센터+실시간 P&L ② 카카오 알림톡(14원)+한약 3일차 안전체크 ③ 치료 로드맵+평판 방패 ④ 한의 Ambient AI 차팅+QR 사전문진
+
+---
+
+# 📌 Previous Cross-PC Handoff (2026-12-23) — 아지트 전체 검수 & 「아지트 2.0」 전면 재설계 마스터 청사진 완료 (코드 미착수 · 검토 대기)
 
 - **작성일:** 2026-12-23
 - **기준 커밋:** `60e4c1b` (`main`)

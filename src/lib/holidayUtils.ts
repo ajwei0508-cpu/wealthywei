@@ -145,11 +145,20 @@ export function isClinicClosed(
 }
 
 /**
+ * 한국 표준시(KST, UTC+9) 기준 오늘 자정 Date 반환 (Vercel UTC 환경 오차 방지)
+ */
+export function getKstTodayDate(date: Date = new Date()): Date {
+  const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+  const [y, m, d] = kst.toISOString().split("T")[0].split("-").map(Number);
+  return new Date(y, m - 1, d, 0, 0, 0, 0);
+}
+
+/**
  * 내원일과 오늘 사이의 "실제 진료일수(Business Days)"와 "쉬는 날 수"를 정밀 계산
  */
 export function calculateClinicDays(
   lastVisitDateStr: string,
-  today: Date = new Date(),
+  today: Date = getKstTodayDate(),
   closedDaysOfWeek: number[] = [0]
 ) {
   const parts = lastVisitDateStr.split("-");
@@ -197,7 +206,7 @@ export function calculateClinicDays(
  */
 export function evaluateHappyCallStage(
   lastVisitDateStr: string,
-  today: Date = new Date(),
+  today: Date = getKstTodayDate(),
   mode: "business" | "calendar" = "business",
   closedDaysOfWeek: number[] = [0]
 ): {

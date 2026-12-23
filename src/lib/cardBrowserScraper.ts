@@ -75,7 +75,7 @@ export const CARD_PORTAL_URLS: Record<string, { name: string; url: string; guide
 let activeWatchers: fs.FSWatcher[] = [];
 let processedFiles = new Set<string>();
 
-export function startDownloadAutoWatcher(cardCompanyName: string) {
+export function startDownloadAutoWatcher(cardCompanyName: string, clinicEmail: string) {
   // Stop existing watchers
   activeWatchers.forEach(w => {
     try { w.close(); } catch (e) {}
@@ -123,7 +123,9 @@ export function startDownloadAutoWatcher(cardCompanyName: string) {
                     sourceType: "auto_api" as const
                   }));
 
-                  appendServerTransactions(withCard);
+                  appendServerTransactions(clinicEmail, withCard).catch((err) => {
+                    console.error("[AutoWatcher] Failed to persist transactions:", err);
+                  });
                   console.log(`[AutoWatcher] ✅ Successfully detected & auto-imported ${withCard.length} transactions from ${filename}`);
                 }
               } catch (e) {
@@ -150,7 +152,10 @@ export function startDownloadAutoWatcher(cardCompanyName: string) {
 }
 
 // Launch Chrome directly on Windows desktop
-export async function launchCardScraperBrowser(cardCompanyName: string): Promise<{
+export async function launchCardScraperBrowser(
+  cardCompanyName: string,
+  clinicEmail: string
+): Promise<{
   success: boolean;
   message: string;
   portalUrl: string;
@@ -160,7 +165,7 @@ export async function launchCardScraperBrowser(cardCompanyName: string): Promise
 
   try {
     // 1. Start download watcher to capture downloaded statements automatically
-    startDownloadAutoWatcher(cardCompanyName);
+    startDownloadAutoWatcher(cardCompanyName, clinicEmail);
 
     // 2. Launch browser window directly on Windows desktop
     const child = spawn(executablePath, [

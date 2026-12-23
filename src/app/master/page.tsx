@@ -51,16 +51,51 @@ const SAFETY_ITEMS = [
 
 function calcFill(data: Record<string, any>) {
   if (!data || Object.keys(data).length === 0) return 0;
-  const ch1 = [data.ch1?.name,data.ch1?.clinic,data.ch1?.degree,data.ch1?.specialist,data.ch1?.vision,data.ch1?.mission,data.ch1?.goal,data.ch1?.mbti];
-  const ch2 = [data.ch2?.whyCome,data.ch2?.whyLeave,data.ch2?.patientFlow,data.ch2?.consultScript];
-  const ch3 = [...(data.ch3?.charting||[]).flatMap((c:any)=>[c.disease,c.approach,c.billing]),data.ch3?.chuna,data.ch3?.herbalAcupoint,data.ch3?.herbMedicine,data.ch3?.equipment];
-  const ch4 = [data.ch4?.revenueGoal,data.ch4?.profitGoal,...(data.ch4?.expenses||[]).map((e:any)=>e.amount),data.ch4?.dataMethod];
-  const ch5 = [...(data.ch5?.staff||[]).flatMap((s:any)=>[s.role,s.salary]),data.ch5?.philosophy,data.ch5?.channels];
-  const safetyPct = Object.values(data.ch6?.safetyItems||{}).filter(Boolean).length / SAFETY_ITEMS.length;
-  const ch6Val = (([data.ch6?.meetingSchedule].filter(f=>f&&f.trim().length>0).length/1)+safetyPct)/2;
-  const vals = [ch1,ch2,ch3,ch4,ch5].map(arr => arr.filter(f=>f&&f.toString().trim().length>0).length/arr.length);
-  vals.push(ch6Val);
-  return Math.round((vals.reduce((a,b)=>a+b,0)/6)*100);
+  const nonEmpty = (v: any) => v !== undefined && v !== null && v.toString().trim().length > 0;
+  const ratio = (arr: any[]) => (arr.length === 0 ? 0 : arr.filter(nonEmpty).length / arr.length);
+
+  // Supports v2 survey workbook schema (src/app/survey/page.tsx) with legacy v1 fallback
+  const ch1 = [
+    data.ch1?.name, data.ch1?.clinic, data.ch1?.degree, data.ch1?.specialist,
+    data.ch1?.vision, data.ch1?.mission, data.ch1?.goal, data.ch1?.mbti,
+    data.ch1?.whyCome, data.ch1?.whyLeave,
+  ];
+  const ch2 = [
+    data.ch2?.patientFlow ?? data.ch2?.whyCome,
+    data.ch2?.consultScript ?? data.ch2?.whyLeave,
+    data.ch2?.herbConsultProcess,
+    data.ch2?.happyCallSystem,
+    data.ch2?.herbInstructions,
+  ];
+  const ch3 = [
+    ...(data.ch3?.charting || []).flatMap((c: any) => [c.disease, c.case1 ?? c.approach, c.case2 ?? c.billing]),
+    data.ch3?.chunaRoutine ?? data.ch3?.chuna,
+    data.ch3?.herbRecommendation ?? data.ch3?.herbMedicine,
+    data.ch3?.acupointRecommendation ?? data.ch3?.herbalAcupoint,
+    data.ch3?.equipmentDetail ?? data.ch3?.equipment,
+  ];
+  const ch4 = [
+    data.ch4?.targetMetrics?.revenue ?? data.ch4?.revenueGoal,
+    data.ch4?.targetMetrics?.profit ?? data.ch4?.profitGoal,
+    ...(data.ch4?.expenses || []).map((e: any) => e.amount),
+    data.ch4?.indicators ?? data.ch4?.dataMethod,
+  ];
+  const ch5 = [
+    ...(data.ch5?.staff || []).flatMap((s: any) => [s.role, s.salary]),
+    data.ch5?.idealStaff ?? data.ch5?.philosophy,
+    data.ch5?.eduMeeting ?? data.ch5?.channels,
+  ];
+  const safetyChecked = Object.values(data.ch6?.safetyItems || {}).filter(Boolean).length;
+  const safetyPct = Math.min(1, safetyChecked / SAFETY_ITEMS.length);
+  const ch6TextPct = ratio([
+    data.ch6?.safetyEducation ?? data.ch6?.meetingSchedule,
+    data.ch6?.marketingStatus?.channels,
+    data.ch6?.finalGoal,
+  ]);
+  const ch6Val = (ch6TextPct + safetyPct) / 2;
+
+  const vals = [ratio(ch1), ratio(ch2), ratio(ch3), ratio(ch4), ratio(ch5), ch6Val];
+  return Math.round((vals.reduce((a, b) => a + b, 0) / 6) * 100);
 }
 
 const getFlatMetrics = (metrics: any) => {
@@ -260,6 +295,7 @@ function MasterDashboardPortalContent() {
           nonBenefit: latestFlat.nonBenefit,
           count: rev?.records.length || 0,
           lastUpload: rev?.latest?.created_at,
+          emrType: rev?.latest?.metrics?.emrType || (rev?.latest?.metrics?.okchartData ? "okchart" : rev?.latest?.metrics?.hanisarangData ? "hanisarang" : rev?.latest?.metrics?.hanchartData ? "hanchart" : "donguibogam"),
           changeType,
           changeRate,
           indicators,

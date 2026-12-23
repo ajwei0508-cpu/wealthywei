@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireClinicAuth } from "@/lib/serverSecurity";
 
 // 24시간 인메모리 캐시 (YouTube API 쿼터 고갈 및 비용 방지)
 const youtubeCache = new Map<string, { data: any; expiry: number }>();
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24시간
 
 export async function GET(req: Request) {
+  const auth = await requireClinicAuth({ allowStaff: true });
+  if (!auth.ok) return auth.response;
+
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q");
 

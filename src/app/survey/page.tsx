@@ -13,7 +13,6 @@ import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer
 } from "recharts";
 import toast from "react-hot-toast";
-import { supabase } from "@/lib/supabase";
 import {
   MASTER_SURVEY_FIELDS,
   PRESET_CATEGORY_LABELS,
@@ -280,21 +279,19 @@ const FileUpload = ({ label, value = [], onUpload, hint, disabled }: { label: st
     setUploading(true);
     try {
       const uploadPromises = files.map(async (file) => {
-        const ext = file.name.split('.').pop()?.toLowerCase();
-        const path = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-        let contentType = file.type;
-        if (!contentType) {
-          if (ext === 'xlsx') contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-          else if (ext === 'xls') contentType = 'application/vnd.ms-excel';
-          else if (ext === 'pdf') contentType = 'application/pdf';
-          else if (ext === 'docx') contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("path", "workbook");
+
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.url) {
+          throw new Error(data.error || "파일 업로드에 실패했습니다.");
         }
-        const { error } = await supabase.storage
-          .from('survey-files')
-          .upload(path, file, { contentType: contentType || 'application/octet-stream', upsert: false });
-        if (error) throw error;
-        const { data: { publicUrl } } = supabase.storage.from('survey-files').getPublicUrl(path);
-        return publicUrl;
+        return String(data.url);
       });
 
       const uploadedUrls = await Promise.all(uploadPromises);
