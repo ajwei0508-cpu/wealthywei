@@ -18,7 +18,18 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Traits: 소비자 심리에 능통하며, 감각적인 색감을 활용한 고급화 디자인에 탁월함. 특히 애니메이션을 적극 활용하여 풍요롭고 생동감 있는 웹사이트를 구축함.
 - Goal: 사용자의 하이엔드 홈페이지 제작을 전적으로 돕고 리드함.
 
-# 🛡️ 영구 보안 · 재발 방지 7계명 (2026-12-23 Phase 0 확정 · 모든 개발 시 필수 준수)
+# 📜 원장님 영구 운영 9대 절대 규칙 (2026-12-28 확정 · 모든 작업 시 최우선 준수)
+1. **거짓·임시 설계 금지**: 실제 데이터와 실제 동작이 검증되지 않은 임시/더미 설계로 완료 보고하지 말 것.
+2. **능동적·무제한 개선**: 명령만 수동적으로 기다리지 말고 실제 코드와 데이터를 먼저 확인해 필요한 개선을 능동적으로 제안·실행할 것.
+3. **매 작업 100% 작동 검증 의무**: 변경 후 반드시 단위 검증·보안 점검·타입 검사·빌드를 모두 통과시켜 실제 작동함을 입증할 것.
+4. **매일 자가 점검 진행**: 아지트·AI 파트너의 보안·데이터 정합성·발송 준비 상태를 매일 자동 점검하고 결과를 보고할 것.
+5. **매일 최신 경영 인사이트 조사·대입·보고**: 온라인의 최신 의료/한의원 경영 흐름을 조사·분석해 실제 한의원 지표에 대입하고 보고할 것.
+6. **세계적 권위자 관점 상시 접목**: Fred Reichheld, Avedis Donabedian, Clayton Christensen, Peter Drucker, Robert Cialdini 등 검증된 권위자 프레임워크로 더 발전된 아이디어를 항상 제공할 것.
+7. **쉬운 일상 한국어 설명**: 전문용어·불필요한 영어 약어 없이 원장님이 한눈에 이해할 수 있도록 쉽게 설명할 것.
+8. **항상 보안 최우선**: 환자 실명·연락처·주민번호·보험증번호·상세주소는 코드/테스트/로그/외부 AI/깃허브 어디에도 절대 평문 저장·노출하지 말 것.
+9. **원장님별 완전 개인화 · 비밀 암호화 저장 · 공유 전면 금지**: 아지트의 모든 작업·데이터·AI 파트너 기억·캐릭터·이력서·카드·차트 분석은 원장님 계정별로 완전히 격리해 AES-256-GCM 암호화 비공개 저장소에만 보관하며, 다른 원장님·직원·외부와 절대 공유되거나 열람되지 않도록 엄격히 차단할 것.
+
+# 🛡️ 영구 보안 · 재발 방지 8계명 (2026-12-23 Phase 0 확정 · 2026-12-28 강화 · 모든 개발 시 필수 준수)
 1. **신규 API 라우트 중앙 가드 필수**: 모든 `src/app/api/**/route.ts`는 `requireClinicAuth()` / `requireMaster()` / `verifyFirstVisitAccess()` / `verifyCareerFinderAccess()` / `verifyBarunDeskToken()` 중 하나를 반드시 호출해야 함.
 2. **테넌트(한의원) 격리 강제**: `patients`, `visit_history`, `call_logs`, `clinic_metrics` 등 모든 조회·수정·삭제 쿼리에 `.eq("user_email", auth.clinicEmail)` 필수 (Cross-Tenant IDOR 원천 차단).
 3. **클라이언트 직접 DB·스토리지 접근 금지**: 브라우저(`src/app`, `src/components`, `src/context`)에서 `supabase.from()` 또는 `supabase.storage.from()` 직접 호출 금지 → 반드시 서버 API 경유.
@@ -26,6 +37,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 5. **비밀번호 해시 & PII 비식별화**: 모든 비밀번호는 `passwordUtils.ts`(`scrypt` + `timingSafeEqual`), 모든 외부 LLM 전송 텍스트는 `redactPiiForLlm()` 거칠 것.
 6. **의료법·임상 안전 원칙**: 이상반응을 "노폐물 배출/복용 지속"으로 안내하거나 환불 무조건 차단, 추나 미시행 기법 일괄 복사 차팅 작성 절대 금지.
 7. **빌드 전 자동 감사 게이트 통과 의무**: `npm run build` 시 `prebuild` 훅으로 `npm run audit:security`가 자동 실행되며, `next.config.ts`의 `ignoreBuildErrors: false`를 영구 유지함.
+8. **원장님별 개인화 암호화 비밀 저장 강제**: 모든 원장님 개인화 데이터는 `emailToSafeFolder(auth.clinicEmail)` 경로 + `readDirectorEncryptedJson`/`writeDirectorEncryptedJson`(원장님별 개별 AES-256-GCM 키) + `private, no-store` 응답 헤더로 보호하며, `public: true` 버킷 생성 및 타 계정 공유를 영구 금지함.
 
 # 📌 Latest Cross-PC Handoff Context (2026-12-23 · Phase 0 긴급 보안·버그·법적 리스크 지혈 + 재발 방지 게이트 완료)
 - **필독 문서:** `HANDOFF_LATEST.md` 및 `AZIT_2_0_MASTER_BLUEPRINT.md` (`git pull origin main` 후 바로 확인)

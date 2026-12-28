@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { redactPiiForLlm, requireClinicAuth } from "@/lib/serverSecurity";
+import { privateJsonResponse, redactPiiForLlm, requireClinicAuth } from "@/lib/serverSecurity";
 import {
   buildClinicLiveSnapshot,
   generatePartnerChatReply,
@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const mode: "fast" | "deep" = body?.mode === "deep" ? "deep" : "fast";
+    const sideChatId = typeof body?.sideChatId === "string" ? body.sideChatId.trim() : "";
     const safeUserText = redactPiiForLlm(rawMessage).slice(0, 1500);
     const directorName = auth.realName || auth.session.user?.name || "원장";
     const clinicName = auth.clinicName || "바른 회원 한의원";
@@ -52,12 +53,26 @@ export async function POST(req: NextRequest) {
       buildClinicLiveSnapshot(clinicEmail, clinicName, directorName),
     ]);
 
-    store.messages.push({
+    const userMsg = {
       id: `msg_${crypto.randomUUID().slice(0, 8)}`,
-      role: "user",
+      role: "user" as const,
       content: safeUserText,
       createdAt: new Date().toISOString(),
-    });
+    };
+
+    const sideChat = sideChatId
+      ? (store.sideChats || []).find((sc) => sc.id === sideChatId)
+      : undefined;
+
+    if (sideChat) {
+      sideChat.messages.push(userMsg);
+      if (sideChat.title === "새 사이드 채팅") {
+        sideChat.title = safeUserText.replace(/\s+/g, " ").trim().slice(0, 22) || "사이드 채팅";
+      }
+      sideChat.updatedAt = userMsg.createdAt;
+    } else {
+      store.messages.push(userMsg);
+    }
 
     const assistantReply = await generatePartnerChatReply(
       store,
@@ -65,14 +80,20 @@ export async function POST(req: NextRequest) {
       safeUserText,
       mode,
       directorName,
-      clinicName
+      clinicName,
+      sideChat ? sideChat.messages : undefined
     );
 
-    store.messages.push(assistantReply);
+    if (sideChat) {
+      sideChat.messages.push(assistantReply);
+      sideChat.updatedAt = assistantReply.createdAt;
+    } else {
+      store.messages.push(assistantReply);
+    }
     store.lastSnapshot = snapshot;
     await writeAiPartnerStore(store);
 
-    return NextResponse.json({
+    return privateJsonResponse({
       ok: true,
       reply: assistantReply,
       store,
@@ -80,9 +101,9 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     console.error("POST /api/ai-partner/chat error:", err);
-    return NextResponse.json(
+    return privateJsonResponse(
       { ok: false, error: err?.message || "대화 처리 중 오류가 발생했습니다." },
-      { status: 500 }
+      500
     );
   }
 }

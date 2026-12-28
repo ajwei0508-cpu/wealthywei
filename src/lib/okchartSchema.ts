@@ -337,8 +337,27 @@ export function detectOkchartPatientExport(rawHeaders: unknown[]): boolean {
   return sigCount >= 2;
 }
 
+export function normalizePhoneDisplay(raw: unknown): string {
+  const s = String(raw ?? "")
+    .replace(/[－—–]/g, "-")
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .trim();
+  const digits = s.replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.length === 11 && digits.startsWith("01")) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`;
+  }
+  if (digits.length === 10 && digits.startsWith("01")) {
+    return `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`;
+  }
+  if (digits.length === 10 && digits.startsWith("0")) {
+    return `${digits.slice(0, 2)}-${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return s.replace(/\s+/g, "");
+}
+
 /**
- * 다양한 날짜 형식(엑셀 일련번호, YYYY-MM-DD, YYYYMMDD, YYMMDD, MM-DD 등)을 YYYY-MM-DD로 변환합니다.
+ * 다양한 날짜 형식(엑셀 일련번호, YYYY-MM-DD, MM/DD/YYYY, YYYYMMDD, YYMMDD, MM-DD 등)을 YYYY-MM-DD로 변환합니다.
  */
 export function parseFlexibleDateISO(val: unknown, refYear?: number): string {
   if (val === null || val === undefined || val === "") return "";
@@ -347,7 +366,9 @@ export function parseFlexibleDateISO(val: unknown, refYear?: number): string {
   if (typeof val === "number") {
     if (val > 30000 && val < 65000) {
       const d = new Date((val - 25569) * 86400 * 1000);
-      if (!isNaN(d.getTime())) return d.toISOString().split("T")[0];
+      if (!isNaN(d.getTime())) {
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+      }
     }
     return "";
   }
@@ -355,12 +376,23 @@ export function parseFlexibleDateISO(val: unknown, refYear?: number): string {
   const s = String(val).trim();
   if (!s) return "";
 
+  // YYYY-MM-DD / YYYY.MM.DD / YYYY/MM/DD
   const m4 = s.match(/(19\d{2}|20\d{2})[\.\-\/\s]+(\d{1,2})[\.\-\/\s]+(\d{1,2})/);
   if (m4) {
     const mm = Number(m4[2]);
     const dd = Number(m4[3]);
     if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
       return `${m4[1]}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+    }
+  }
+
+  // MM/DD/YYYY or MM-DD-YYYY (실제 오케이차트 엑셀 기본 출력 형식!)
+  const mMDY = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.]((19|20)\d{2})$/);
+  if (mMDY) {
+    const mm = Number(mMDY[1]);
+    const dd = Number(mMDY[2]);
+    if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+      return `${mMDY[3]}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
     }
   }
 
@@ -403,30 +435,79 @@ export function parseFlexibleDateISO(val: unknown, refYear?: number): string {
     }
   }
 
+  // Fallback uses LOCAL year/month/day (never toISOString which shifts KST dates back by 1 day!)
   const d = new Date(s);
   if (!isNaN(d.getTime()) && d.getFullYear() >= 1900 && d.getFullYear() <= 2035) {
-    return d.toISOString().split("T")[0];
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
   return "";
 }
+
+const SHORT_SIDO_MAP: Record<string, string> = {
+  서울: "서울특별시",
+  부산: "부산광역시",
+  대구: "대구광역시",
+  인천: "인천광역시",
+  광주: "광주광역시",
+  대전: "대전광역시",
+  울산: "울산광역시",
+  세종: "세종특별자치시",
+  경기: "경기도",
+  강원: "강원특별자치도",
+  충북: "충청북도",
+  충남: "충청남도",
+  전북: "전북특별자치도",
+  전남: "전라남도",
+  경북: "경상북도",
+  경남: "경상남도",
+  제주: "제주특별자치도",
+};
 
 /**
  * 주소에서 시/도 · 시/군/구 · 읍/면/동/가/리까지만 추출합니다.
  * 번지, 도로명 번호, 아파트명, 동/호수 등 세부 개인식별 주소는 전부 폐기합니다.
  */
 export function extractDistrictOnly(rawAddress: unknown): string {
-  const s = String(rawAddress ?? "")
+  const raw = String(rawAddress ?? "").trim();
+  if (!raw) return "";
+
+  // 괄호 안 행정동 추출 (예: "1층(삼성동)", "(비래동, 한신아파트)")
+  let parenDong = "";
+  const parenMatches = raw.match(/\(([^)]+)\)/g) || [];
+  for (const pm of parenMatches) {
+    const inner = pm.slice(1, -1).replace(/,/g, " ").trim();
+    const parts = inner.split(/\s+/);
+    for (const part of parts) {
+      const mDong = part.match(/^([가-힣0-9]{1,8}(?:읍|면|동|가|리))$/);
+      if (mDong && !/(아파트|빌라|오피스텔|타워|하이츠|캐슬|팰리스)/.test(mDong[1])) {
+        parenDong = mDong[1];
+        break;
+      }
+    }
+    if (parenDong) break;
+  }
+
+  const s = raw
     .replace(/\([^)]*\)/g, " ")
+    .replace(/,/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (!s) return "";
+  if (!s) return parenDong;
 
   const tokens = s.split(" ").filter(Boolean);
   const kept: string[] = [];
+  let hasDong = false;
 
-  for (const token of tokens) {
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const token = tokens[idx];
     // 번지/숫자로 시작하는 상세주소 도달 시 즉시 중단
     if (/^\d/.test(token)) break;
+
+    // 약칭 시/도 정규화 (첫 토큰 "대전" -> "대전광역시")
+    if (idx === 0 && SHORT_SIDO_MAP[token]) {
+      kept.push(SHORT_SIDO_MAP[token]);
+      continue;
+    }
 
     if (
       /(특별자치도|특별자치시|특별시|광역시|도)$/.test(token) ||
@@ -436,9 +517,22 @@ export function extractDistrictOnly(rawAddress: unknown): string {
       continue;
     }
 
-    // 아파트·빌라·오피스텔·상가·타워 등 건물명 및 숫자 혼합 토큰 제외
-    if (/(읍|면|동|가|리)$/.test(token) && !/\d{2,}/.test(token) && !/(아파트|빌라|오피스텔|타워|하이츠|캐슬|팰리스)/.test(token)) {
+    // 붙어 있는 동+번지 처리 (예: "비래동126-50" -> "비래동")
+    const gluedDong = token.match(/^([가-힣0-9]{1,8}(?:읍|면|동|가|리))\d/);
+    if (gluedDong && !/(아파트|빌라|오피스텔|타워|하이츠|캐슬|팰리스)/.test(gluedDong[1])) {
+      kept.push(gluedDong[1]);
+      hasDong = true;
+      break;
+    }
+
+    // 일반 행정동 (예: "비래동", "가양2동", "송촌동", "금산읍")
+    if (
+      /(읍|면|동|가|리)$/.test(token) &&
+      !/\d{2,}/.test(token) &&
+      !/(아파트|빌라|오피스텔|타워|하이츠|캐슬|팰리스)/.test(token)
+    ) {
       kept.push(token);
+      hasDong = true;
       break;
     }
 
@@ -449,6 +543,10 @@ export function extractDistrictOnly(rawAddress: unknown): string {
 
     // 이미 시/군/구까지 확보됐으면 그 뒤는 상세주소로 간주
     if (kept.length >= 2) break;
+  }
+
+  if (!hasDong && parenDong && kept.length >= 1 && !kept.includes(parenDong)) {
+    kept.push(parenDong);
   }
 
   return kept.slice(0, 4).join(" ").trim();
@@ -466,12 +564,23 @@ export function extractBirthdayMD(rawBirth: unknown): string {
   if (typeof rawBirth === "number" && rawBirth > 1 && rawBirth < 65000) {
     const d = new Date((rawBirth - 25569) * 86400 * 1000);
     if (!isNaN(d.getTime())) {
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+      const dd = String(d.getUTCDate()).padStart(2, "0");
       return `${mm}-${dd}`;
     }
   }
 
+  // MM/DD/YYYY (실제 오케이차트 기본 생일 형식!)
+  const mMDY = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](?:19|20)\d{2}$/);
+  if (mMDY) {
+    const mm = Number(mMDY[1]);
+    const dd = Number(mMDY[2]);
+    if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+      return `${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+    }
+  }
+
+  // YYYY-MM-DD
   const m4 = s.match(/(?:19|20)\d{2}[\.\-\/\s]+(\d{1,2})[\.\-\/\s]+(\d{1,2})/);
   if (m4) {
     const mm = Number(m4[1]);
@@ -506,6 +615,32 @@ export function extractBirthdayMD(rawBirth: unknown): string {
     }
   }
   return "";
+}
+
+/**
+ * MM-DD 생일이 기준일(KST)로부터 daysAhead일 이내에 도래하는지 판별합니다 (연말-연초 교차 지원).
+ */
+export function isBirthdayWithinDays(
+  birthdayMd: string | undefined,
+  daysAhead = 14,
+  todayKstStr?: string
+): boolean {
+  if (!birthdayMd || !/^\d{2}-\d{2}$/.test(birthdayMd)) return false;
+  const baseStr =
+    todayKstStr && /^\d{4}-\d{2}-\d{2}$/.test(todayKstStr)
+      ? todayKstStr
+      : new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
+  const [ty, tm, td] = baseStr.split("-").map(Number);
+  const [bm, bd] = birthdayMd.split("-").map(Number);
+  if (bm < 1 || bm > 12 || bd < 1 || bd > 31) return false;
+
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  let targetMs = Date.UTC(ty, bm - 1, bd);
+  if (targetMs < todayMs) {
+    targetMs = Date.UTC(ty + 1, bm - 1, bd);
+  }
+  const diffDays = Math.round((targetMs - todayMs) / 86400000);
+  return diffDays >= 0 && diffDays <= daysAhead;
 }
 
 /**
@@ -557,9 +692,11 @@ export function normalizeVipLabel(raw: unknown): string {
 /**
  * 오케이차트 보험기호/유형을 일반화된 보험 분류로 변환합니다. (개별 증번호 저장 금지)
  */
-export function inferInsuranceFromCode(raw: unknown): string {
+export function inferInsuranceFromCode(raw: unknown, hasCertNo?: boolean): string {
   const s = String(raw ?? "").trim();
-  if (!s) return "";
+  if (!s) {
+    return hasCertNo ? "건강보험" : "";
+  }
   const lower = s.toLowerCase();
   if (lower.includes("자보") || lower.includes("자동차") || lower.includes("교통")) {
     return "자동차보험";
@@ -572,7 +709,9 @@ export function inferInsuranceFromCode(raw: unknown): string {
     lower.includes("보호") ||
     lower.includes("1종") ||
     lower.includes("2종") ||
-    lower.includes("차상위")
+    lower.includes("차상위") ||
+    (/^3\d{6}$/.test(s) && !/^0+$/.test(s)) ||
+    (/^\d{7}$/.test(s) && !/^0+$/.test(s))
   ) {
     return "의료급여";
   }
@@ -585,11 +724,65 @@ export function inferInsuranceFromCode(raw: unknown): string {
     lower.includes("직장") ||
     lower.includes("지역") ||
     lower.includes("공단") ||
+    /^0{4,}$/.test(s) ||
     /^[0-9]{1,3}$/.test(s)
   ) {
     return "건강보험";
   }
-  return "";
+  return hasCertNo ? "건강보험" : "";
+}
+
+export function deriveLoyaltyFromDates(
+  registeredDate?: string,
+  lastVisitISO?: string
+): {
+  tenure_years?: number;
+  loyalty_tier?: StoredPatientProfile["loyalty_tier"];
+} {
+  if (!registeredDate) return {};
+  const refIso =
+    lastVisitISO && /^\d{4}-\d{2}-\d{2}$/.test(lastVisitISO)
+      ? lastVisitISO
+      : new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().split("T")[0];
+  const [ry, rm, rd] = registeredDate.split("-").map(Number);
+  const [ly, lm, ld] = refIso.split("-").map(Number);
+  if (!ry || !ly) return {};
+  const diffDays = Math.round((Date.UTC(ly, lm - 1, ld) - Date.UTC(ry, rm - 1, rd)) / 86400000);
+  if (diffDays <= 0) return { tenure_years: 0, loyalty_tier: "신규초진" };
+  if (diffDays <= 30) return { tenure_years: 0, loyalty_tier: "신규초진" };
+  const years = Math.floor(diffDays / 365.25);
+  if (years >= 10) return { tenure_years: years, loyalty_tier: "10년+찐단골" };
+  if (years >= 5) return { tenure_years: years, loyalty_tier: "5년+단골" };
+  if (years >= 3) return { tenure_years: years, loyalty_tier: "3년+단골" };
+  return { tenure_years: years, loyalty_tier: "재진" };
+}
+
+/**
+ * 동일 전화번호를 공유하는 2명 이상의 환자를 가족/세대 동반 내원(is_family_household)으로 표시합니다.
+ * (보호자/피보험자 실명은 일절 저장하지 않음)
+ */
+export function annotateFamilyHouseholds(
+  patients: Array<{ chart_no: string; phone: string }>,
+  profiles: StoredPatientProfile[]
+): void {
+  const phoneToCharts = new Map<string, Set<string>>();
+  for (const p of patients) {
+    const digits = normalizePhoneDisplay(p.phone).replace(/\D/g, "");
+    if (digits.length < 10) continue;
+    if (!phoneToCharts.has(digits)) phoneToCharts.set(digits, new Set());
+    phoneToCharts.get(digits)!.add(String(p.chart_no || "").trim());
+  }
+  const familyCharts = new Set<string>();
+  for (const set of phoneToCharts.values()) {
+    if (set.size >= 2) {
+      for (const cn of set) familyCharts.add(cn);
+    }
+  }
+  for (const prof of profiles) {
+    if (familyCharts.has(String(prof.chart_no || "").trim())) {
+      prof.is_family_household = true;
+    }
+  }
 }
 
 function cleanText(raw: unknown, maxLen = 120): string {
@@ -636,7 +829,9 @@ export function extractOkchartProfileFromRow(
   const occupation = cleanText(get("occupation"), 40);
   const active_treatment = cleanText(get("activeTreatment"), 120);
   const planned_treatment = cleanText(get("plannedTreatment"), 120);
-  const insurance_type = inferInsuranceFromCode(get("insuranceCode"));
+  const hasCertNo = Boolean(cleanText(get("insuranceCertNo"), 40));
+  const insurance_type = inferInsuranceFromCode(get("insuranceCode"), hasCertNo);
+  const loyalty = deriveLoyaltyFromDates(registered_date, options.lastVisitISO);
 
   const is_first_visit_only =
     registered_date && options.lastVisitISO
@@ -679,6 +874,8 @@ export function extractOkchartProfileFromRow(
   if (planned_treatment) profile.planned_treatment = planned_treatment;
   if (insurance_type) profile.insurance_type = insurance_type;
   if (is_first_visit_only !== undefined) profile.is_first_visit_only = is_first_visit_only;
+  if (loyalty.tenure_years !== undefined) profile.tenure_years = loyalty.tenure_years;
+  if (loyalty.loyalty_tier) profile.loyalty_tier = loyalty.loyalty_tier;
 
   return profile;
 }
@@ -736,6 +933,18 @@ export function sanitizeStoredPatientProfile(input: unknown): StoredPatientProfi
 
   if (typeof obj.is_first_visit_only === "boolean") {
     out.is_first_visit_only = obj.is_first_visit_only;
+  }
+  if (typeof obj.tenure_years === "number" && Number.isFinite(obj.tenure_years) && obj.tenure_years >= 0 && obj.tenure_years <= 100) {
+    out.tenure_years = Math.floor(obj.tenure_years);
+  }
+  if (
+    obj.loyalty_tier &&
+    ["10년+찐단골", "5년+단골", "3년+단골", "재진", "신규초진"].includes(String(obj.loyalty_tier))
+  ) {
+    out.loyalty_tier = obj.loyalty_tier as StoredPatientProfile["loyalty_tier"];
+  }
+  if (obj.is_family_household === true) {
+    out.is_family_household = true;
   }
 
   const sourceEmr = cleanText(obj.source_emr, 40);
@@ -825,6 +1034,20 @@ export function mergeStoredPatientProfile(
     options.incomingLastVisitISO > merged.registered_date
   ) {
     merged.is_first_visit_only = false;
+  }
+  if (typeof incoming.tenure_years === "number") {
+    merged.tenure_years = incoming.tenure_years;
+  }
+  if (incoming.loyalty_tier) {
+    merged.loyalty_tier = incoming.loyalty_tier;
+  }
+  if (incoming.is_family_household === true) {
+    merged.is_family_household = true;
+  }
+  if (merged.registered_date && options?.incomingLastVisitISO) {
+    const recomputed = deriveLoyaltyFromDates(merged.registered_date, options.incomingLastVisitISO);
+    if (recomputed.tenure_years !== undefined) merged.tenure_years = recomputed.tenure_years;
+    if (recomputed.loyalty_tier) merged.loyalty_tier = recomputed.loyalty_tier;
   }
 
   if (incoming.extra && Object.keys(incoming.extra).length > 0) {

@@ -69,6 +69,11 @@ const FORBIDDEN_PATTERNS = [
     ],
     excludeSubpath: `${path.sep}app${path.sep}api${path.sep}`,
   },
+  {
+    name: "Public Supabase Storage bucket creation (public: true)",
+    re: /createBucket\s*\([\s\S]{0,120}public\s*:\s*true/,
+    dirs: [SRC_DIR],
+  },
 ];
 
 function walkFiles(dir) {
@@ -149,6 +154,30 @@ for (const rule of FORBIDDEN_PATTERNS) {
         failures.push(`[${rule.name}] ${rel}`);
       }
     }
+  }
+}
+
+// 6. Strict per-director secret isolation for all /api/ai-partner routes (no staff, no viewAs)
+const aiPartnerApiDir = path.join(API_DIR, "ai-partner");
+for (const full of walkFiles(aiPartnerApiDir)) {
+  if (path.basename(full) !== "route.ts") continue;
+  const rel = path.relative(ROOT, full).replace(/\\/g, "/");
+  const content = fs.readFileSync(full, "utf8");
+  if (!/requireClinicAuth\s*\(\s*\{\s*allowStaff\s*:\s*false\s*\}\s*\)/.test(content)) {
+    failures.push(`[Director privacy] ${rel} must enforce requireClinicAuth({ allowStaff: false }).`);
+  }
+  if (/\bviewAs\b/.test(content)) {
+    failures.push(`[Director privacy] ${rel} must never allow cross-account viewAs sharing.`);
+  }
+}
+
+// 7. Encrypted per-director storage enforcement
+for (const rel of ["src/lib/aiPartnerEngine.ts", "src/lib/cardStorage.ts"]) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full)) continue;
+  const content = fs.readFileSync(full, "utf8");
+  if (!/writeDirectorEncryptedJson/.test(content)) {
+    failures.push(`[Director encryption] ${rel} must use writeDirectorEncryptedJson.`);
   }
 }
 

@@ -8,6 +8,7 @@ import { Activity, Lock } from "lucide-react";
 
 import { usePathname, useRouter } from "next/navigation";
 import Watermark from "./Watermark";
+import FloatingMiniPartner from "./ai-partner/FloatingMiniPartner";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -163,6 +164,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         </motion.div>
       </main>
       <div className="fixed top-0 right-0 w-[500px] h-[500px] bg-emerald-600/5 blur-[120px] rounded-full -mr-64 -mt-64 pointer-events-none z-0"></div>
+      {userRole !== "staff" && <FloatingMiniPartner />}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import {
   deleteServerTransactions,
 } from "@/lib/cardStorage";
 import { Transaction } from "@/types/cardExpense";
-import { requireClinicAuth } from "@/lib/serverSecurity";
+import { privateJsonResponse, requireClinicAuth } from "@/lib/serverSecurity";
 
 // GET /api/cards/sync - Returns tenant-isolated transactions (Director/Master only)
 export async function GET() {
@@ -16,7 +16,7 @@ export async function GET() {
 
   try {
     const transactions = await getServerTransactions(auth.clinicEmail);
-    return NextResponse.json({
+    return privateJsonResponse({
       success: true,
       count: transactions.length,
       transactions,
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
 
     const { added, totalCount } = await appendServerTransactions(auth.clinicEmail, parsedTxs);
 
-    return NextResponse.json({
+    return privateJsonResponse({
       success: true,
       type: "auto_sync_persisted",
       count: added.length,

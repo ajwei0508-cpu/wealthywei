@@ -122,6 +122,16 @@ export function parseAnyDateToISO(val: any, referenceYear?: number): string {
     }
   }
 
+  // 1.5 MM/DD/YYYY (실제 오케이차트 기본 날짜 출력 형식)
+  const mMDY = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.]((19|20)\d{2})$/);
+  if (mMDY) {
+    const mo = Number(mMDY[1]);
+    const da = Number(mMDY[2]);
+    if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) {
+      return `${mMDY[3]}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}`;
+    }
+  }
+
   // 2. YYYYMMDD
   const m8 = s.match(/^(201\d|202\d|203\d)(\d{2})(\d{2})$/);
   if (m8) {

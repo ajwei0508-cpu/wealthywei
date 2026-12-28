@@ -13,6 +13,9 @@ export interface StoredPatientProfile {
   planned_treatment?: string;    // 예정치료
   insurance_type?: string;       // Generalized from 보험기호
   is_first_visit_only?: boolean; // registered_date === last_visit_date
+  tenure_years?: number;         // Years between registered_date and last_visit_date
+  loyalty_tier?: '10년+찐단골' | '5년+단골' | '3년+단골' | '재진' | '신규초진';
+  is_family_household?: boolean; // True when 2+ chart_no share the same phone number
   source_emr?: string;
   updated_at: string;
   extra?: Record<string, string>; // Future extensible OKChart columns

@@ -1,6 +1,9 @@
 import { Transaction, CategoryRule } from "@/types/cardExpense";
 import { emailToSafeFolder } from "@/lib/serverSecurity";
-import { readPrivateJson, writePrivateJson } from "@/lib/privateJsonStore";
+import {
+  readDirectorEncryptedJson,
+  writeDirectorEncryptedJson,
+} from "@/lib/privateJsonStore";
 
 export interface CardApiSettings {
   codefClientId?: string;
@@ -23,7 +26,7 @@ function getClinicCardPath(clinicEmail: string, name: "transactions" | "rules" |
 // Load tenant-isolated transactions from Supabase Private Storage
 export async function getServerTransactions(clinicEmail: string): Promise<Transaction[]> {
   const storagePath = getClinicCardPath(clinicEmail, "transactions");
-  const data = await readPrivateJson<Transaction[]>(storagePath, []);
+  const data = await readDirectorEncryptedJson<Transaction[]>(clinicEmail, storagePath, []);
   return Array.isArray(data) ? data : [];
 }
 
@@ -34,7 +37,7 @@ export async function saveServerTransactions(
 ): Promise<boolean> {
   try {
     const storagePath = getClinicCardPath(clinicEmail, "transactions");
-    await writePrivateJson(storagePath, txs);
+    await writeDirectorEncryptedJson(clinicEmail, storagePath, txs);
     return true;
   } catch (e) {
     console.error("Error writing clinic transactions:", e);
@@ -82,7 +85,7 @@ export async function deleteServerTransactions(
 // Rules storage
 export async function getServerRules(clinicEmail: string): Promise<CategoryRule[]> {
   const storagePath = getClinicCardPath(clinicEmail, "rules");
-  const data = await readPrivateJson<CategoryRule[]>(storagePath, []);
+  const data = await readDirectorEncryptedJson<CategoryRule[]>(clinicEmail, storagePath, []);
   return Array.isArray(data) ? data : [];
 }
 
@@ -92,7 +95,7 @@ export async function saveServerRules(
 ): Promise<boolean> {
   try {
     const storagePath = getClinicCardPath(clinicEmail, "rules");
-    await writePrivateJson(storagePath, rules);
+    await writeDirectorEncryptedJson(clinicEmail, storagePath, rules);
     return true;
   } catch {
     return false;
@@ -101,7 +104,7 @@ export async function saveServerRules(
 
 export async function getServerCardSettings(clinicEmail: string): Promise<CardApiSettings> {
   const storagePath = getClinicCardPath(clinicEmail, "settings");
-  const data = await readPrivateJson<CardApiSettings>(storagePath, {});
+  const data = await readDirectorEncryptedJson<CardApiSettings>(clinicEmail, storagePath, {});
   return data || {};
 }
 
@@ -111,7 +114,7 @@ export async function saveServerCardSettings(
 ): Promise<boolean> {
   try {
     const storagePath = getClinicCardPath(clinicEmail, "settings");
-    await writePrivateJson(storagePath, settings);
+    await writeDirectorEncryptedJson(clinicEmail, storagePath, settings);
     return true;
   } catch {
     return false;

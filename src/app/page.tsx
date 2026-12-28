@@ -28,6 +28,7 @@ import toast from "react-hot-toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { useData } from "@/context/DataContext";
 import { DailyMissionCard } from "@/components/DailyMissionCard";
+import HomePartnerBriefingBar from "@/components/ai-partner/HomePartnerBriefingBar";
 import ReactMarkdown from "react-markdown";
 
 export default function Home() {
@@ -593,6 +594,7 @@ export default function Home() {
     <DashboardLayout>
       <div className="min-h-screen bg-[#031C13] text-white font-sans selection:bg-emerald-600/30 overflow-x-hidden">
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 pt-32 space-y-20">
+          <HomePartnerBriefingBar />
 
           {/* AI Secretary Hero Section */}
           <section className="relative">

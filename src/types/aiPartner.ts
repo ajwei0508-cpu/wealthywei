@@ -64,6 +64,57 @@ export interface LabelCountItem {
   count: number;
 }
 
+export interface CareerFinderDnaLink {
+  linked: boolean;
+  reportId?: string;
+  savedAt?: string;
+  archetypeTitle: string;
+  executiveSummary: string;
+  keyHireRole: string;
+  keyHireWhy: string;
+  delegationScope: string;
+  energyRechargers: string[];
+  energyDrains: string[];
+  topCluster?: string;
+  brainMemory: string[];
+}
+
+export interface ApplicantResumeDetail {
+  summary?: string;
+  careerHistory?: string[];
+  education?: string;
+  qualifications?: string[];
+  skills?: string[];
+  selfIntroSummary?: string;
+}
+
+export interface ApplicantAnalysisItem {
+  id: string;
+  maskedName: string;
+  jobTitle: string;
+  careerSummary: string;
+  desiredSalary: string;
+  desiredRegion: string;
+  applicantArea?: string;
+  regionMatch: "일치" | "확인필요" | "불일치";
+  distanceLabel?: string;
+  distanceDelta?: number;
+  photoStatus?: "present" | "missing" | "unknown";
+  photoDelta?: number;
+  directorFitComment?: string;
+  grade: "A" | "B" | "C";
+  fitScore: number;
+  strengths: string[];
+  cautions: string[];
+  interviewQuestions: string[];
+  analyzedAt: string;
+  sourceFileName?: string;
+  sourceFileType?: "pdf" | "image" | "excel" | "text";
+  attachmentId?: string;
+  attachmentMime?: string;
+  resumeDetail?: ApplicantResumeDetail;
+}
+
 export interface ClinicLiveSnapshot {
   generatedAt: string;
   hasAnyChartData: boolean;
@@ -90,6 +141,17 @@ export interface ClinicLiveSnapshot {
     activeReservationsCount: number;
     daysSinceLastSync: number | null;
     lastSyncAt: string | null;
+    loyalRegularTotal: number;
+    loyalRegularDropoffCount: number;
+    newPatient30dCount: number;
+    upcomingBirthdayCount: number;
+    familyHouseholdPatients: number;
+    ageGroups: LabelCountItem[];
+    genderSplit: { male: number; female: number };
+    insuranceSplit: LabelCountItem[];
+    topDistricts: LabelCountItem[];
+    distantPatientsCount: number;
+    topDistantAreas: LabelCountItem[];
   };
   revenue: {
     latestMonth: string | null;
@@ -102,6 +164,7 @@ export interface ClinicLiveSnapshot {
     prevTotalRevenue: number;
     momChangePct: number | null;
     monthsCount: number;
+    revenuePerPatient: number;
   };
   firstVisit: {
     totalRows: number;
@@ -111,6 +174,19 @@ export interface ClinicLiveSnapshot {
   };
   staff: {
     activeStaffCount: number;
+    trainedStaffCount: number;
+    totalVideosCompleted: number;
+    untrainedStaffCount: number;
+  };
+  expenses: {
+    hasCardData: boolean;
+    latestMonth: string | null;
+    latestMonthTotal: number;
+    prevMonth: string | null;
+    prevMonthTotal: number;
+    momChangePct: number | null;
+    topCategories: LabelCountItem[];
+    totalTransactions: number;
   };
 }
 
@@ -140,6 +216,7 @@ export interface TrackedIssue {
   mentionCount: number;
   resolvedAt?: string;
   resolutionNote?: string;
+  delegationOneLiner?: string;
 }
 
 export type MissionTarget = "진료" | "직원" | "원장경영";
@@ -158,6 +235,59 @@ export interface ClinicMission {
   completedAt?: string;
 }
 
+export type SmsDraftFilter =
+  | "vip"
+  | "planned"
+  | "vip_or_planned"
+  | "loyal_regular"
+  | "upcoming_birthday"
+  | "first_visit"
+  | "stage4"
+  | "stage7"
+  | "stage8plus"
+  | "all_uncontacted";
+
+export interface SmsApprovalRecipient {
+  patient_id: string;
+  chart_no: string;
+  patient_name: string;
+  phone_masked: string;
+  has_valid_phone: boolean;
+  stage: string;
+  badges: string[];
+  text: string;
+  bytes: number;
+  msg_type: "SMS" | "LMS";
+  estimated_cost_krw: number;
+  included: boolean;
+}
+
+export interface SmsApprovalBatch {
+  id: string;
+  title: string;
+  filter: SmsDraftFilter;
+  reason: string;
+  status: "pending" | "sent" | "dry_run" | "rejected";
+  createdAt: string;
+  actedAt?: string;
+  recipients: SmsApprovalRecipient[];
+  totalEstimatedCostKrw: number;
+  resultSummary?: string;
+}
+
+export interface MorningAlertConfig {
+  enabled: boolean;
+  sendHourKst: number;
+  recipientPhone: string;
+  skipClosedDays: boolean;
+  closedDaysOfWeek: number[];
+  lastSentDateKst: string | null;
+  lastSentAt: string | null;
+  lastStatus: "SENT" | "DRY_RUN" | "FAILED" | "SKIPPED" | null;
+  lastPreview: string | null;
+  lastError?: string | null;
+}
+
 export interface PartnerChatMessage {
   id: string;
   role: "assistant" | "user";
@@ -165,14 +295,136 @@ export interface PartnerChatMessage {
   createdAt: string;
   modelUsed?: "fast" | "deep" | "rule";
   createdMissionIds?: string[];
+  createdApprovalBatchId?: string;
+}
+
+export interface SelfCheckItem {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface SelfCheckReport {
+  checkedAt: string;
+  allPassed: boolean;
+  scorePct: number;
+  checks: SelfCheckItem[];
+}
+
+export interface DailyManagementInsight {
+  dateKst: string;
+  authority: string;
+  framework: string;
+  title: string;
+  summary: string;
+  clinicApplication: string;
+  actionStep: string;
+  updatedAt: string;
+}
+
+export type PartnerVoiceCategory =
+  | "성인 여성"
+  | "성인 남성"
+  | "어린이"
+  | "만화 모티브";
+
+export type PartnerVoicePresetId =
+  | "adult_female_secretary"
+  | "adult_male_director"
+  | "adult_female_bright"
+  | "adult_male_warm"
+  | "kid_cheerful"
+  | "motif_shinchan"
+  | "motif_detective"
+  | "motif_shonen_hero"
+  | "motif_pocket_robot"
+  | "motif_wise_master";
+
+export type PartnerVoiceEngine = "gemini_tts" | "browser_free";
+
+export type PartnerAvatarFaceShape = "round" | "oval" | "chubby" | "robot";
+export type PartnerAvatarHairStyle =
+  | "short_clean"
+  | "bob"
+  | "long_wave"
+  | "buzz_kid"
+  | "spiky_hero"
+  | "parted_detective"
+  | "bun"
+  | "antenna_bot";
+export type PartnerAvatarEyebrows = "normal" | "thick_cartoon" | "gentle" | "sharp";
+export type PartnerAvatarEyeStyle = "sparkle" | "calm" | "round_comic" | "smile" | "visor";
+export type PartnerAvatarOutfit =
+  | "hanui_gown"
+  | "navy_suit"
+  | "red_tshirt_kid"
+  | "detective_bowtie"
+  | "hoodie"
+  | "hanbok"
+  | "robot_shell";
+export type PartnerAvatarAccessory =
+  | "none"
+  | "glasses"
+  | "round_glasses"
+  | "stethoscope"
+  | "ribbon"
+  | "crown"
+  | "headset"
+  | "blush";
+export type PartnerAvatarAuraColor =
+  | "emerald"
+  | "amber"
+  | "sky"
+  | "rose"
+  | "violet"
+  | "sunset";
+
+export interface PartnerAvatarConfig {
+  imageUrl?: string;
+  faceShape: PartnerAvatarFaceShape;
+  skinTone: string;
+  hairStyle: PartnerAvatarHairStyle;
+  hairColor: string;
+  eyebrows: PartnerAvatarEyebrows;
+  eyeStyle: PartnerAvatarEyeStyle;
+  outfit: PartnerAvatarOutfit;
+  accessory: PartnerAvatarAccessory;
+  auraColor: PartnerAvatarAuraColor;
+}
+
+export interface PartnerCharacterConfig {
+  name: string;
+  voicePresetId: PartnerVoicePresetId;
+  voiceEngine: PartnerVoiceEngine;
+  autoSpeakInVoiceMode: boolean;
+  applySpeechStyle: boolean;
+  avatar: PartnerAvatarConfig;
+  updatedAt: string;
+}
+
+export interface PartnerSideChat {
+  id: string;
+  title: string;
+  messages: PartnerChatMessage[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AiPartnerStoreData {
   clinicEmail: string;
+  character: PartnerCharacterConfig;
   personality: DirectorPersonalityProfile | null;
+  careerDna: CareerFinderDnaLink | null;
   issues: TrackedIssue[];
   missions: ClinicMission[];
   messages: PartnerChatMessage[];
+  sideChats?: PartnerSideChat[];
+  approvalQueue: SmsApprovalBatch[];
+  applicants: ApplicantAnalysisItem[];
+  morningAlert: MorningAlertConfig;
+  lastSelfCheck: SelfCheckReport | null;
+  dailyInsight: DailyManagementInsight | null;
   lastProactiveScanAt: string | null;
   lastProactiveScanDateKst: string | null;
   lastSnapshot: ClinicLiveSnapshot | null;

@@ -1,10 +1,12 @@
 import * as XLSX from "xlsx";
 import { supabaseAdmin, StoredReservationEntry } from "@/lib/happycallStore";
 import {
+  annotateFamilyHouseholds,
   detectOkchartPatientExport,
   extractOkchartProfileFromRow,
   mapOkchartHeaders,
   mergeStoredPatientProfile,
+  normalizePhoneDisplay,
   parseFlexibleDateISO,
 } from "@/lib/okchartSchema";
 import type { StoredPatientProfile } from "@/types/happycall";
@@ -32,40 +34,8 @@ function normalizeHeader(h: any): string {
 }
 
 export function parseFlexibleDateStr(val: any): string | null {
-  if (!val) return null;
-  if (typeof val === "number") {
-    if (val > 30000 && val < 65000) {
-      const d = new Date((val - 25569) * 86400 * 1000);
-      return d.toISOString().split("T")[0];
-    }
-    return null;
-  }
-
-  const s = String(val).trim();
-  const m = s.match(/(202\d|203[0-5])[\.\-\/\s]+(\d{1,2})[\.\-\/\s]+(\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-
-  if (/^(202\d|203[0-5])(\d{2})(\d{2})$/.test(s)) {
-    return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
-  }
-
-  const mShort = s.match(/^(24|25|26|27|28|29|30)(\d{2})(\d{2})$/);
-  if (mShort) return `20${mShort[1]}-${mShort[2]}-${mShort[3]}`;
-
-  const mMD = s.match(/^(\d{1,2})월?[\.\-\/\s]*(\d{1,2})일?$/);
-  if (mMD) {
-    const y = new Date().getFullYear();
-    return `${y}-${mMD[1].padStart(2, "0")}-${mMD[2].padStart(2, "0")}`;
-  }
-
-  const d = new Date(s);
-  if (!isNaN(d.getTime())) {
-    if (d.getFullYear() < 2020) d.setFullYear(new Date().getFullYear());
-    if (d.getFullYear() >= 2020 && d.getFullYear() <= 2035) {
-      return d.toISOString().split("T")[0];
-    }
-  }
-  return null;
+  const iso = parseFlexibleDateISO(val);
+  return iso || null;
 }
 
 function extractFallbackDateFromFileName(fileName: string): string {
@@ -313,7 +283,7 @@ export function parseExcelBufferForHappycall(
     patients.push({
       name: String(row[idxName]).trim(),
       chart_no: chartNo,
-      phone: idxPhone !== -1 && row[idxPhone] ? String(row[idxPhone]).trim() : "",
+      phone: idxPhone !== -1 && row[idxPhone] ? normalizePhoneDisplay(row[idxPhone]) : "",
       last_visit_date: visitDate,
     });
 
@@ -334,13 +304,16 @@ export function parseExcelBufferForHappycall(
     }
   }
 
+  const profilesList = Array.from(profileMap.values());
+  annotateFamilyHouseholds(patients, profilesList);
+
   return {
     mode: "visits",
     detectedEmr,
     fallbackDate,
     patients,
     reservations: [],
-    profiles: Array.from(profileMap.values()),
+    profiles: profilesList,
     droppedPiiColumns: okHeaderMap.droppedPiiHeaders,
     unknownColumns: okHeaderMap.unknownHeaders,
   };

@@ -43,10 +43,13 @@ import {
   StoredPatientProfile,
 } from '@/types/happycall';
 import {
+  annotateFamilyHouseholds,
   detectOkchartPatientExport,
   extractOkchartProfileFromRow,
+  isBirthdayWithinDays,
   mapOkchartHeaders,
   mergeStoredPatientProfile,
+  normalizePhoneDisplay,
   parseFlexibleDateISO,
 } from '@/lib/okchartSchema';
 import { DEFAULT_TEMPLATES, CARRYOVER_TEMPLATES, replaceTemplate } from '@/lib/happycallTemplates';
@@ -324,7 +327,7 @@ export default function HappyCallDashboard() {
         parsedPatients.push({
           name: String(row[idxName]).trim(),
           chart_no: chartNo,
-          phone: idxPhone !== -1 && row[idxPhone] ? String(row[idxPhone]).trim() : "",
+          phone: idxPhone !== -1 && row[idxPhone] ? normalizePhoneDisplay(row[idxPhone]) : "",
           last_visit_date: visitDate,
         });
 
@@ -348,6 +351,7 @@ export default function HappyCallDashboard() {
       }
 
       const parsedProfiles = Array.from(profileMap.values());
+      annotateFamilyHouseholds(parsedPatients, parsedProfiles);
 
       const res = await fetch('/api/happycall/upload', {
         method: 'POST',
@@ -1515,6 +1519,23 @@ export default function HappyCallDashboard() {
                                     {patient.profile?.is_first_visit_only && (
                                       <span className="text-[10px] font-black px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 rounded-full">
                                         🌱 초진
+                                      </span>
+                                    )}
+                                    {patient.profile?.loyalty_tier &&
+                                      patient.profile.loyalty_tier !== '신규초진' &&
+                                      patient.profile.loyalty_tier !== '재진' && (
+                                        <span className="text-[10px] font-black px-2 py-0.5 bg-violet-500/20 text-violet-200 border border-violet-400/35 rounded-full">
+                                          💎 {patient.profile.loyalty_tier}
+                                        </span>
+                                      )}
+                                    {patient.profile?.is_family_household && (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 bg-sky-500/20 text-sky-200 border border-sky-400/30 rounded-full">
+                                        👨‍👩‍👧 가족세대
+                                      </span>
+                                    )}
+                                    {isBirthdayWithinDays(patient.profile?.birthday_md, 14) && (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 bg-pink-500/20 text-pink-200 border border-pink-400/35 rounded-full">
+                                        🎂 생일 {patient.profile?.birthday_md}
                                       </span>
                                     )}
                                   </div>

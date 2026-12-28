@@ -11,6 +11,15 @@ export const MASTER_EMAIL = (
   .toLowerCase()
   .trim();
 
+export const PRIVATE_NO_STORE_HEADERS: Record<string, string> = {
+  "Cache-Control": "private, no-store, max-age=0",
+  Pragma: "no-cache",
+};
+
+export function privateJsonResponse(body: unknown, status = 200): NextResponse {
+  return NextResponse.json(body, { status, headers: PRIVATE_NO_STORE_HEADERS });
+}
+
 export const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
