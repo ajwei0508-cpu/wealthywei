@@ -369,6 +369,8 @@ export function createEmptyTeamRecord(teamId: AgentTeamId): AgentTeamRecord {
 
 /**
  * 저장된 팀 상태를 최신 12개 팀 카탈로그와 승인 권한에 맞춰 안전하게 정규화
+ * - 최초 진입 시 원장님이 승인받은 메뉴의 팀은 자동으로 모두 채용(hired=true) 상태로 시작
+ * - 원장님이 직접 '쉬게 하기'(hired=false)를 누른 팀은 그 상태를 유지
  * - 미승인 메뉴의 팀은 절대 hired=true 로 활성화되지 않도록 서버/클라이언트 모두에서 강제 잠금
  */
 export function ensureAgentTeamsState(
@@ -376,13 +378,20 @@ export function ensureAgentTeamsState(
   perms?: ClinicMenuPermissions
 ): Record<AgentTeamId, AgentTeamRecord> {
   const result = {} as Record<AgentTeamId, AgentTeamRecord>;
+  const nowIso = new Date().toISOString();
   for (const def of AGENT_TEAM_CATALOG) {
     const existing = raw?.[def.id];
     const allowed = perms ? canDirectorHireTeam(def.id, perms) : true;
+    const defaultHired = existing === undefined ? true : Boolean(existing.hired);
     result[def.id] = {
       teamId: def.id,
-      hired: allowed ? Boolean(existing?.hired) : false,
-      hiredAt: typeof existing?.hiredAt === "string" ? existing.hiredAt : undefined,
+      hired: allowed ? defaultHired : false,
+      hiredAt:
+        typeof existing?.hiredAt === "string"
+          ? existing.hiredAt
+          : allowed && defaultHired
+          ? nowIso
+          : undefined,
       customRules: String(existing?.customRules || "").slice(0, 800),
       evolutionCount: Number.isFinite(Number(existing?.evolutionCount))
         ? Math.max(0, Math.floor(Number(existing?.evolutionCount)))

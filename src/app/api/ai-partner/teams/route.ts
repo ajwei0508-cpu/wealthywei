@@ -16,6 +16,7 @@ import {
   type ClinicMenuPermissions,
 } from "@/lib/menuPermissions";
 import {
+  AGENT_TEAM_CATALOG,
   AGENT_TEAM_MAP,
   canDirectorHireTeam,
   ensureAgentTeamsState,
@@ -85,6 +86,30 @@ export async function POST(req: NextRequest) {
     ]);
 
     store.agentTeams = ensureAgentTeamsState(store.agentTeams, perms);
+
+    if (action === "hire_all_approved") {
+      const hired = body?.hired !== false;
+      const nowIso = new Date().toISOString();
+      let changedCount = 0;
+      for (const def of AGENT_TEAM_CATALOG) {
+        if (!canDirectorHireTeam(def.id, perms)) {
+          store.agentTeams[def.id] = {
+            ...store.agentTeams[def.id],
+            hired: false,
+          };
+          continue;
+        }
+        store.agentTeams[def.id] = {
+          ...store.agentTeams[def.id],
+          hired,
+          hiredAt: hired ? store.agentTeams[def.id].hiredAt || nowIso : store.agentTeams[def.id].hiredAt,
+        };
+        changedCount += 1;
+      }
+      store.updatedAt = nowIso;
+      await writeAiPartnerStore(store);
+      return privateJsonResponse({ ok: true, store, changedCount, hired });
+    }
 
     if (action === "toggle_hire") {
       const teamId = String(body?.teamId || "") as AgentTeamId;

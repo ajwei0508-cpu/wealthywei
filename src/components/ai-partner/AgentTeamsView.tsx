@@ -128,18 +128,24 @@ export default function AgentTeamsView({
 
   // Executive consolidated report & council meeting
   const [runningReport, setRunningReport] = useState(false);
+  const [togglingAll, setTogglingAll] = useState(false);
   const [councilOpen, setCouncilOpen] = useState(false);
   const [councilTopic, setCouncilTopic] = useState('');
   const [councilTeamIds, setCouncilTeamIds] = useState<AgentTeamId[]>([]);
   const [runningCouncil, setRunningCouncil] = useState(false);
 
+  const allowedDefs = useMemo(
+    () => AGENT_TEAM_CATALOG.filter((def) => canDirectorHireTeam(def.id, perms)),
+    [perms]
+  );
+
   const hiredDefs = useMemo(
     () =>
-      AGENT_TEAM_CATALOG.filter(
-        (def) => canDirectorHireTeam(def.id, perms) && teamsMap[def.id]?.hired
-      ),
-    [perms, teamsMap]
+      allowedDefs.filter((def) => teamsMap[def.id]?.hired),
+    [allowedDefs, teamsMap]
   );
+
+  const allAllowedHired = allowedDefs.length > 0 && hiredDefs.length === allowedDefs.length;
 
   const stats = useMemo(() => {
     let totalKnowledge = 0;
@@ -183,6 +189,23 @@ export default function AgentTeamsView({
     }
     if (data.store) onStoreUpdated(data.store);
     return data;
+  };
+
+  const handleToggleHireAll = async () => {
+    const nextHired = !allAllowedHired;
+    try {
+      setTogglingAll(true);
+      const data = await callTeamsApi({ action: 'hire_all_approved', hired: nextHired });
+      toast.success(
+        nextHired
+          ? `승인된 ${data.changedCount || allowedDefs.length}개 팀을 모두 채용했습니다!`
+          : '모든 팀을 잠시 쉬게 했습니다.'
+      );
+    } catch (err: any) {
+      toast.error(err?.message || '일괄 변경 오류');
+    } finally {
+      setTogglingAll(false);
+    }
   };
 
   const handleToggleHire = async (def: AgentTeamDefinition) => {
@@ -340,6 +363,19 @@ export default function AgentTeamsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={togglingAll || allowedDefs.length === 0}
+              onClick={handleToggleHireAll}
+              className={`px-3.5 py-2.5 rounded-2xl border text-xs font-black inline-flex items-center gap-1.5 transition-all disabled:opacity-45 ${
+                allAllowedHired
+                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white'
+              }`}
+            >
+              {togglingAll ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              {allAllowedHired ? `승인 ${allowedDefs.length}팀 전체 가동 중` : `승인 ${allowedDefs.length}팀 모두 채용`}
+            </button>
             <button
               type="button"
               disabled={runningReport || hiredDefs.length === 0}
