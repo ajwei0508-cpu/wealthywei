@@ -94,6 +94,7 @@ export default function FloatingMiniPartner() {
                 avatar={character.avatar}
                 state={loading ? 'thinking' : input.trim() ? 'listening' : 'idle'}
                 size="xs"
+                preferMotion
               />
               <div className="min-w-0">
                 <p className="text-xs font-black text-amber-300 truncate">
@@ -180,8 +181,8 @@ export default function FloatingMiniPartner() {
           onClick={() => setOpen(true)}
           className="relative inline-flex items-center gap-2 pl-2 pr-4 py-1.5 rounded-full bg-[#06261A] border border-amber-300/60 text-white text-xs font-black shadow-[0_8px_30px_rgba(251,191,36,0.28)] hover:scale-105 transition-transform"
         >
-          <PartnerAvatar avatar={character.avatar} size="xs" />
-          <span>{character.name || '바른이'}</span>
+          <PartnerAvatar avatar={character.avatar} size="xs" preferMotion />
+          <span>{character.name || '도듬'}</span>
           {badgeTotal > 0 && (
             <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
               {badgeTotal}

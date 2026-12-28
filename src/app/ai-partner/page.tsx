@@ -1142,7 +1142,7 @@ export default function AiPartnerPage() {
                 onClick={() => setActiveNav('main_chat')}
                 className="flex items-center gap-2.5 min-w-0 text-left"
               >
-                <PartnerAvatar avatar={character.avatar} state={avatarState} audioLevel={audioLevel} size="xs" />
+                <PartnerAvatar avatar={character.avatar} state={avatarState} audioLevel={audioLevel} size="xs" preferMotion />
                 <div className="min-w-0">
                   <p className={`text-xs font-black truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
                     {character.name}

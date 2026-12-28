@@ -12,6 +12,7 @@ interface PartnerAvatarProps {
   state?: PartnerAvatarState;
   audioLevel?: number;
   size?: "xs" | "sm" | "md" | "lg";
+  preferMotion?: boolean;
   className?: string;
 }
 
@@ -27,6 +28,7 @@ export default function PartnerAvatar({
   state = "idle",
   audioLevel = 0,
   size = "md",
+  preferMotion,
   className = "",
 }: PartnerAvatarProps) {
   const [blinking, setBlinking] = useState(false);
@@ -531,7 +533,17 @@ export default function PartnerAvatar({
           ease: "easeInOut",
         }}
       >
-        {avatar.imageUrl ? (
+        {avatar.videoUrl && (preferMotion ?? (size !== "xs" || state === "speaking")) ? (
+          <video
+            src={avatar.videoUrl}
+            poster={avatar.imageUrl || "/avatars/dodum-mascot.jpg"}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none"
+          />
+        ) : avatar.imageUrl ? (
           <img
             src={avatar.imageUrl}
             alt="AI 파트너 아바타"

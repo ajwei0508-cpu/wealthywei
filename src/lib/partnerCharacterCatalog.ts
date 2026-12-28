@@ -35,12 +35,14 @@ export const AVATAR_IMAGE_PRESETS: Array<{
   label: string;
   badge: string;
   url: string;
+  videoUrl?: string;
 }> = [
   {
     id: "dodum",
-    label: "도듬 (아지트 공식 마스코트)",
-    badge: "공식 기본",
+    label: "도듬 윙크 모션 (기본)",
+    badge: "LIVE 모션",
     url: "/avatars/dodum-mascot.jpg",
+    videoUrl: "/avatars/dodum-wink-motion.mp4",
   },
   {
     id: "gold_tiger",
@@ -103,6 +105,7 @@ export const VOICE_PRESETS: PartnerVoicePreset[] = [
     recommendedName: "도듬",
     recommendedAvatar: {
       imageUrl: "/avatars/dodum-mascot.jpg",
+      videoUrl: "/avatars/dodum-wink-motion.mp4",
       faceShape: "oval",
       skinTone: "#F6D7C3",
       hairStyle: "bob",
@@ -488,6 +491,29 @@ function sanitizeAvatarImageUrl(rawUrl: unknown, fallbackUrl?: string): string |
   return fallbackUrl;
 }
 
+function sanitizeAvatarVideoUrl(
+  rawUrl: unknown,
+  imageUrl?: string,
+  fallbackVideoUrl?: string
+): string | undefined {
+  if (rawUrl === "") return undefined;
+  if (typeof rawUrl === "string") {
+    const trimmed = rawUrl.trim();
+    if (
+      trimmed.startsWith("/avatars/") &&
+      trimmed.endsWith(".mp4") &&
+      !trimmed.includes("..") &&
+      trimmed.length <= 120
+    ) {
+      return trimmed;
+    }
+  }
+  if (imageUrl === "/avatars/dodum-mascot.jpg") {
+    return "/avatars/dodum-wink-motion.mp4";
+  }
+  return imageUrl ? undefined : fallbackVideoUrl;
+}
+
 export function getVoicePreset(id?: string | null): PartnerVoicePreset {
   const found = VOICE_PRESETS.find((p) => p.id === id);
   return found || VOICE_PRESETS[0];
@@ -514,9 +540,11 @@ export function normalizeCharacterConfig(
   const a = (raw?.avatar || {}) as Partial<PartnerAvatarConfig>;
   const fallback = preset.recommendedAvatar;
   const imageUrl = sanitizeAvatarImageUrl(a.imageUrl, fallback.imageUrl);
+  const videoUrl = sanitizeAvatarVideoUrl(a.videoUrl, imageUrl, fallback.videoUrl);
 
   const avatar: PartnerAvatarConfig = {
     imageUrl,
+    videoUrl,
     faceShape:
       a.faceShape && VALID_FACE.has(a.faceShape) ? a.faceShape : fallback.faceShape,
     skinTone:

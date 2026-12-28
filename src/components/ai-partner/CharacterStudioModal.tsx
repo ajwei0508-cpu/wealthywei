@@ -62,7 +62,7 @@ export default function CharacterStudioModal({
         const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
         setDraft((prev) => ({
           ...prev,
-          avatar: { ...prev.avatar, imageUrl: dataUrl },
+          avatar: { ...prev.avatar, imageUrl: dataUrl, videoUrl: "" },
         }));
         toast.success("내 아바타 이미지를 적용했습니다! 저장 버튼을 눌러 확정해 주세요.");
       };
@@ -378,18 +378,34 @@ export default function CharacterStudioModal({
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {AVATAR_IMAGE_PRESETS.map((item) => {
-                      const active = draft.avatar.imageUrl === item.url;
+                      const active =
+                        draft.avatar.imageUrl === item.url &&
+                        Boolean(draft.avatar.videoUrl) === Boolean(item.videoUrl);
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => updateAvatar("imageUrl", item.url)}
-                          className={`rounded-2xl p-2 border text-center space-y-1.5 transition-all ${
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              avatar: {
+                                ...prev.avatar,
+                                imageUrl: item.url,
+                                videoUrl: item.videoUrl || "",
+                              },
+                            }))
+                          }
+                          className={`relative rounded-2xl p-2 border text-center space-y-1.5 transition-all ${
                             active
                               ? "bg-amber-400/20 border-amber-300 shadow-lg"
                               : "bg-[#041D14] border-white/10 hover:bg-white/5"
                           }`}
                         >
+                          {item.videoUrl && (
+                            <span className="absolute top-3 right-3 z-10 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-black shadow">
+                              LIVE
+                            </span>
+                          )}
                           <img
                             src={item.url}
                             alt={item.label}
@@ -436,7 +452,12 @@ export default function CharacterStudioModal({
                   <div className="space-y-3.5 pt-3">
                     <button
                       type="button"
-                      onClick={() => updateAvatar("imageUrl", "")}
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          avatar: { ...p.avatar, imageUrl: "", videoUrl: "" },
+                        }))
+                      }
                       className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white"
                     >
                       3D 이미지 대신 커스텀 조합 아바타 쓰기

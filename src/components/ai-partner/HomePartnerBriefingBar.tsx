@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowRight, MailCheck, Repeat, Sparkles, Target, UserCheck } from 'lucide-react';
+import PartnerAvatar from '@/components/ai-partner/PartnerAvatar';
+import { DEFAULT_PARTNER_CHARACTER } from '@/lib/partnerCharacterCatalog';
 import type { AiPartnerStoreData } from '@/types/aiPartner';
 
 export default function HomePartnerBriefingBar() {
@@ -42,13 +44,24 @@ export default function HomePartnerBriefingBar() {
   const archetype =
     store.careerDna?.archetypeTitle || store.personality?.archetype || null;
 
+  const character = store.character || DEFAULT_PARTNER_CHARACTER;
+
   return (
     <div className="rounded-3xl bg-gradient-to-r from-[#083021] via-[#0B3A28] to-[#062419] border border-amber-300/30 p-5 shadow-2xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-      <div className="space-y-2 min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400 text-[#031C13] text-[10px] font-black">
-            <Sparkles size={11} /> 오늘의 의료 경영 동반자
-          </span>
+      <div className="flex items-start sm:items-center gap-4 min-w-0">
+        <button
+          type="button"
+          onClick={() => router.push('/ai-partner')}
+          className="shrink-0 hover:scale-105 transition-transform"
+          title={`${character.name} 작업실 열기`}
+        >
+          <PartnerAvatar avatar={character.avatar} size="sm" preferMotion />
+        </button>
+        <div className="space-y-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400 text-[#031C13] text-[10px] font-black">
+              <Sparkles size={11} /> {character.name} · 오늘의 경영 동반자
+            </span>
           {archetype ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-100 text-[10px] font-bold">
               <UserCheck size={11} /> {store.careerDna?.linked ? '직업찾기 연동 · ' : ''}
@@ -86,6 +99,7 @@ export default function HomePartnerBriefingBar() {
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">
             <Target size={12} /> 진행 미션 {pendingMissions}건
           </span>
+        </div>
         </div>
       </div>
 

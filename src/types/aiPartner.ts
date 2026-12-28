@@ -382,6 +382,7 @@ export type PartnerAvatarAuraColor =
 
 export interface PartnerAvatarConfig {
   imageUrl?: string;
+  videoUrl?: string;
   faceShape: PartnerAvatarFaceShape;
   skinTone: string;
   hairStyle: PartnerAvatarHairStyle;
