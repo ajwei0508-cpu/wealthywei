@@ -364,6 +364,97 @@ export interface PartnerSideChat {
   updatedAt: string;
 }
 
+export type AgentTeamId =
+  | "cards_finance"
+  | "career_leadership"
+  | "hr_hiring"
+  | "barun_consulting"
+  | "first_visit"
+  | "happycall_retention"
+  | "emr_analytics"
+  | "barun_marketing"
+  | "barun_opening"
+  | "barun_treatment"
+  | "barun_prescription"
+  | "barun_lifting";
+
+export type AgentTeamCategoryGroup = "base" | "consulting" | "course";
+
+export type AgentEvolutionCategory =
+  | "system_issue"
+  | "user_pain"
+  | "management_idea";
+
+export interface AgentCitation {
+  title: string;
+  url: string;
+}
+
+export interface AgentKnowledgeEntry {
+  id: string;
+  learnedAt: string;
+  dateKst: string;
+  querySummary: string;
+  title: string;
+  keyFinding: string;
+  clinicApplication: string;
+  citations: AgentCitation[];
+  groundedByWeb: boolean;
+}
+
+export interface AgentEvolutionProposal {
+  id: string;
+  teamId: AgentTeamId;
+  createdAt: string;
+  category: AgentEvolutionCategory;
+  title: string;
+  problemDetected: string;
+  userFriction: string;
+  proposedDesign: string;
+  expectedImpact: string;
+  status: "proposed" | "adopted" | "dismissed";
+  adoptedMissionId?: string;
+}
+
+export interface AgentTeamBriefing {
+  generatedAt: string;
+  statusLevel: "양호" | "주의" | "긴급";
+  headline: string;
+  summary: string;
+  recommendedAction: string;
+  modelUsed: "deep" | "fast" | "rule";
+}
+
+export interface AgentTeamRecord {
+  teamId: AgentTeamId;
+  hired: boolean;
+  hiredAt?: string;
+  customRules: string;
+  evolutionCount: number;
+  lastLearnedAt?: string;
+  lastBriefing?: AgentTeamBriefing;
+  knowledgeEntries: AgentKnowledgeEntry[];
+  proposals: AgentEvolutionProposal[];
+}
+
+export interface ExecutiveCouncilStatement {
+  teamId: AgentTeamId;
+  teamName: string;
+  roleTitle: string;
+  opinion: string;
+  keyAction: string;
+}
+
+export interface ExecutiveCouncilLog {
+  id: string;
+  createdAt: string;
+  topic: string;
+  participantTeamIds: AgentTeamId[];
+  statements: ExecutiveCouncilStatement[];
+  azitConclusion: string;
+  modelUsed: "deep" | "fast";
+}
+
 export interface AiPartnerStoreData {
   clinicEmail: string;
   character: PartnerCharacterConfig;
@@ -375,6 +466,8 @@ export interface AiPartnerStoreData {
   sideChats?: PartnerSideChat[];
   approvalQueue: SmsApprovalBatch[];
   applicants: ApplicantAnalysisItem[];
+  agentTeams?: Record<string, AgentTeamRecord>;
+  councilLogs?: ExecutiveCouncilLog[];
   morningAlert: MorningAlertConfig;
   lastSelfCheck: SelfCheckReport | null;
   dailyInsight: DailyManagementInsight | null;

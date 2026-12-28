@@ -8,9 +8,12 @@ import {
 import {
   emailToSafeFolder,
   getKstDateString,
+  MASTER_EMAIL,
   redactPiiForLlm,
   supabaseAdmin,
 } from "@/lib/serverSecurity";
+import { resolveClinicMenuPermissions } from "@/lib/menuPermissions";
+import { runDailyRotatingTeamEvolution } from "@/lib/agentTeamEngine";
 import { evaluateHappyCallStage, getKstTodayDate } from "@/lib/holidayUtils";
 import { isBirthdayWithinDays } from "@/lib/okchartSchema";
 import {
@@ -2205,6 +2208,43 @@ export async function executeMorningAlertForClinic(params: {
   });
   store.lastSelfCheck = runDailySelfCheck(store, snapshot, true);
   await refreshDailyManagementInsight(store, snapshot, params.clinicName, false);
+
+  // 매일 아침 크론 시 채용된 승인 메뉴 팀 1곳을 실시간 웹 검색으로 자동 자가 발전
+  if (params.isCron) {
+    try {
+      const cleanEmail = params.clinicEmail.toLowerCase().trim();
+      const { data: permRow } = await supabaseAdmin
+        .from("user_permissions")
+        .select("approval_status, approved_categories, approved_category, is_blocked")
+        .eq("user_email", cleanEmail)
+        .maybeSingle();
+
+      const perms = resolveClinicMenuPermissions(
+        {
+          email: cleanEmail,
+          role: "director",
+          approvalStatus:
+            cleanEmail === MASTER_EMAIL ? "approved" : permRow?.approval_status || "pending",
+          approvedCategories: Array.isArray(permRow?.approved_categories)
+            ? permRow.approved_categories
+            : [],
+          approvedCategory: permRow?.approved_category || "",
+          isBlocked: Boolean(permRow?.is_blocked),
+        },
+        MASTER_EMAIL
+      );
+
+      await runDailyRotatingTeamEvolution({
+        store,
+        snapshot,
+        perms,
+        clinicName: params.clinicName,
+        directorName: params.directorName,
+      });
+    } catch (evoErr) {
+      console.warn("[aiPartnerEngine] Daily team auto-evolution skipped:", evoErr);
+    }
+  }
 
   const preview = buildMorningAlertSmsText(store, snapshot, params.clinicName, params.directorName);
   store.morningAlert.lastPreview = preview;

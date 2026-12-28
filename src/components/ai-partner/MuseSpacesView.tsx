@@ -48,6 +48,7 @@ export type MuseSpaceViewId =
   | 'ideas'
   | 'goals'
   | 'library'
+  | 'teams'
   | 'sms'
   | 'applicants'
   | 'okchart';

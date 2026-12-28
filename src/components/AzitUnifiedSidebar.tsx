@@ -50,6 +50,11 @@ import {
   getVoicePreset,
 } from '@/lib/partnerCharacterCatalog';
 import { resolveClinicMenuPermissions } from '@/lib/menuPermissions';
+import {
+  AGENT_TEAM_CATALOG,
+  canDirectorHireTeam,
+  ensureAgentTeamsState,
+} from '@/lib/agentTeamCatalog';
 import type {
   AiPartnerStoreData,
   PartnerCharacterConfig,
@@ -286,6 +291,17 @@ export default function AzitUnifiedSidebar({
   ).length;
   const applicants = effectiveStore?.applicants || [];
   const sideChats: PartnerSideChat[] = effectiveStore?.sideChats || [];
+  const normalizedTeams = useMemo(
+    () => ensureAgentTeamsState(effectiveStore?.agentTeams, perms),
+    [effectiveStore?.agentTeams, perms]
+  );
+  const hiredTeamsCount = useMemo(
+    () =>
+      AGENT_TEAM_CATALOG.filter(
+        (def) => canDirectorHireTeam(def.id, perms) && normalizedTeams[def.id]?.hired
+      ).length,
+    [perms, normalizedTeams]
+  );
 
   const consultingSubMenus: ConsultingSubGroup[] = [
     { label: 'AI 차팅', soon: true },
@@ -606,6 +622,28 @@ export default function AzitUnifiedSidebar({
           )}
 
           {/* SPACES */}
+          <button
+            type="button"
+            onClick={() => handlePartnerNav('teams')}
+            className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
+              mode === 'partner' && activeNav === 'teams' ? railActive : railHover
+            }`}
+          >
+            <Sparkles size={15} className="text-[#0064E0] shrink-0" />
+            <span className="flex-1 text-left truncate">AI 팀 채용관</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[9px] font-black ${
+                hiredTeamsCount > 0
+                  ? 'bg-[#0064E0] text-white'
+                  : isDark
+                  ? 'bg-white/10 text-slate-300'
+                  : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              {hiredTeamsCount}/12
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => handlePartnerNav('sms')}

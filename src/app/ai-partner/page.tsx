@@ -2,8 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/DashboardLayout';
 import AzitUnifiedSidebar from '@/components/AzitUnifiedSidebar';
+import AgentTeamsView from '@/components/ai-partner/AgentTeamsView';
 import toast from 'react-hot-toast';
 import {
   ArrowUp,
@@ -51,12 +53,20 @@ import {
   formatKoreanSubject,
   getVoicePreset,
 } from '@/lib/partnerCharacterCatalog';
+import { resolveClinicMenuPermissions } from '@/lib/menuPermissions';
+import {
+  AGENT_TEAM_CATALOG,
+  AGENT_TEAM_MAP,
+  canDirectorHireTeam,
+  ensureAgentTeamsState,
+} from '@/lib/agentTeamCatalog';
 import {
   prefetchPartnerVoice,
   speakPartnerText,
   stopPartnerSpeech,
 } from '@/lib/partnerVoicePlayer';
 import type {
+  AgentTeamId,
   AiPartnerStoreData,
   ClinicLiveSnapshot,
   ClinicMission,
@@ -250,11 +260,34 @@ function renderSimpleMarkdown(text: string, isDark: boolean, isUserBubble = fals
 
 export default function AiPartnerPage() {
   const router = useRouter();
+  const { data: session } = useSession();
   const [loading, setLoading] = useState(true);
   const [rescanning, setRescanning] = useState(false);
   const [store, setStore] = useState<AiPartnerStoreData | null>(null);
   const [snapshot, setSnapshot] = useState<ClinicLiveSnapshot | null>(null);
   const [directorName, setDirectorName] = useState('원장');
+  const [targetTeamId, setTargetTeamId] = useState<AgentTeamId | null>(null);
+  const [runningTeamReport, setRunningTeamReport] = useState(false);
+
+  const perms = useMemo(
+    () =>
+      resolveClinicMenuPermissions({
+        email: session?.user?.email,
+        role: (session?.user as any)?.role,
+        approvalStatus: (session?.user as any)?.approvalStatus,
+        approvedCategories: (session?.user as any)?.approvedCategories,
+        approvedCategory: (session?.user as any)?.approvedCategory,
+        isBlocked: (session?.user as any)?.isBlocked,
+      }),
+    [session]
+  );
+
+  const hiredTeamDefs = useMemo(() => {
+    const teamsMap = ensureAgentTeamsState(store?.agentTeams, perms);
+    return AGENT_TEAM_CATALOG.filter(
+      (def) => canDirectorHireTeam(def.id, perms) && teamsMap[def.id]?.hired
+    );
+  }, [store?.agentTeams, perms]);
 
   // Meta Muse Layout States (default collapsed on mobile so full chat opens cleanly)
   const [isDark, setIsDark] = useState(false); // Crisp Meta Muse Light default
@@ -406,6 +439,7 @@ export default function AiPartnerPage() {
       'ideas',
       'goals',
       'library',
+      'teams',
       'sms',
       'applicants',
       'okchart',
@@ -600,11 +634,16 @@ export default function AiPartnerPage() {
       setActiveNav('main_chat');
     }
 
+    const activeDirectTeam =
+      !useSideChatId && targetTeamId && canDirectorHireTeam(targetTeamId, perms)
+        ? AGENT_TEAM_MAP[targetTeamId]
+        : null;
+
     const tempId = `temp_${Date.now()}`;
     const optimisticMsg: PartnerChatMessage = {
       id: tempId,
       role: 'user',
-      content: text,
+      content: activeDirectTeam ? `@${activeDirectTeam.name} ${text}` : text,
       createdAt: new Date().toISOString(),
     };
     setStore((prev) => {
@@ -623,6 +662,32 @@ export default function AiPartnerPage() {
     });
 
     try {
+      if (activeDirectTeam) {
+        const res = await fetch('/api/ai-partner/teams', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'ask_team',
+            teamId: activeDirectTeam.id,
+            message: text,
+            mode: chatMode,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || '팀 응답 실패');
+        setStore(data.store);
+        if (data.snapshot) setSnapshot(data.snapshot);
+        if (
+          data.reply?.replyText &&
+          (callOverlay !== 'none' || autoSpeakOverride === true) &&
+          autoSpeakEnabled
+        ) {
+          const latestMsg = (data.store?.messages || []).slice(-1)[0];
+          if (latestMsg?.id) playMessageSpeech(latestMsg.id, data.reply.replyText);
+        }
+        return;
+      }
+
       const res = await fetch('/api/ai-partner/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -710,6 +775,33 @@ export default function AiPartnerPage() {
     } catch {
       setIsMicListening(false);
       toast.error('음성 인식을 시작하지 못했습니다.');
+    }
+  };
+
+  const handleQuickConsolidatedReport = async () => {
+    if (hiredTeamDefs.length === 0) {
+      setActiveNav('teams');
+      toast('먼저 AI 팀 채용관에서 1개 이상의 메뉴 팀을 채용해 주세요!', { icon: '✨' });
+      return;
+    }
+    try {
+      setRunningTeamReport(true);
+      setPlusMenuOpen(false);
+      setActiveNav('main_chat');
+      const res = await fetch('/api/ai-partner/teams', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'consolidated_report' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || '종합 보고 실패');
+      setStore(data.store);
+      if (data.snapshot) setSnapshot(data.snapshot);
+      toast.success(`${character.name} 전체 팀 종합 보고가 완료되었습니다!`);
+    } catch (err: any) {
+      toast.error(err?.message || '종합 보고 오류');
+    } finally {
+      setRunningTeamReport(false);
     }
   };
 
@@ -1174,6 +1266,8 @@ export default function AiPartnerPage() {
       ? '목표'
       : activeNav === 'library'
       ? '라이브러리'
+      : activeNav === 'teams'
+      ? 'AI 팀 채용관'
       : activeNav === 'sms'
       ? '문자 결재함'
       : activeNav === 'applicants'
@@ -1643,6 +1737,79 @@ export default function AiPartnerPage() {
                     ))}
                   </div>
 
+                  {/* Direct Team Call & Executive Report Strip (Mobile-scrollable) */}
+                  {activeNav === 'main_chat' && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                      <button
+                        type="button"
+                        onClick={() => setTargetTeamId(null)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-black shrink-0 border transition-all ${
+                          targetTeamId === null
+                            ? 'bg-[#0064E0] border-[#0064E0] text-white'
+                            : isDark
+                            ? 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {character.name} (총괄)
+                      </button>
+
+                      {hiredTeamDefs.map((def) => {
+                        const active = targetTeamId === def.id;
+                        return (
+                          <button
+                            key={def.id}
+                            type="button"
+                            onClick={() => setTargetTeamId(active ? null : def.id)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 border transition-all inline-flex items-center gap-1 ${
+                              active
+                                ? 'bg-emerald-600 border-emerald-500 text-white'
+                                : isDark
+                                ? 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: active ? '#fff' : def.accentColor }}
+                            />
+                            @{def.name}
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        disabled={runningTeamReport}
+                        onClick={handleQuickConsolidatedReport}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-black shrink-0 border inline-flex items-center gap-1 transition-all ${
+                          isDark
+                            ? 'bg-amber-400/15 border-amber-400/30 text-amber-300 hover:bg-amber-400/25'
+                            : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                        }`}
+                      >
+                        {runningTeamReport ? (
+                          <Loader2 size={10} className="animate-spin" />
+                        ) : (
+                          <Sparkles size={10} />
+                        )}
+                        전체 팀 보고
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav('teams')}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 border transition-all ${
+                          isDark
+                            ? 'bg-white/5 border-white/10 text-sky-300 hover:bg-white/10'
+                            : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                        }`}
+                      >
+                        + 팀 채용관 ({hiredTeamDefs.length}/12)
+                      </button>
+                    </div>
+                  )}
+
                   {/* Plus (+) Popover Menu */}
                   {plusMenuOpen && (
                     <div
@@ -1738,13 +1905,31 @@ export default function AiPartnerPage() {
                       </span>
                     )}
 
+                    {targetTeamId && AGENT_TEAM_MAP[targetTeamId] && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 text-[10px] font-black shrink-0 inline-flex items-center gap-1">
+                        @{AGENT_TEAM_MAP[targetTeamId].shortName}
+                        <button
+                          type="button"
+                          onClick={() => setTargetTeamId(null)}
+                          className="hover:opacity-70"
+                          title="총괄 대화로 돌아가기"
+                        >
+                          <X size={10} />
+                        </button>
+                      </span>
+                    )}
+
                     <input
                       type="text"
                       value={isMicListening ? interimTranscript : chatInput}
                       onChange={(e) => {
                         if (!isMicListening) setChatInput(e.target.value);
                       }}
-                      placeholder={`${character.name}에게 무엇이든 물어보거나 일을 맡겨 보세요...`}
+                      placeholder={
+                        targetTeamId && AGENT_TEAM_MAP[targetTeamId]
+                          ? `${AGENT_TEAM_MAP[targetTeamId].name}에게 직접 지시하거나 질문해 보세요...`
+                          : `${character.name}에게 무엇이든 물어보거나 일을 맡겨 보세요...`
+                      }
                       className={`flex-1 bg-transparent px-2 py-1.5 text-sm focus:outline-none min-w-0 ${
                         isDark
                           ? 'text-white placeholder-slate-500'
@@ -1788,6 +1973,27 @@ export default function AiPartnerPage() {
                     </button>
                   </form>
                 </div>
+              </div>
+            </div>
+          ) : activeNav === 'teams' ? (
+            <div className="flex-1 overflow-y-auto custom-scrollbar">
+              <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
+                <AgentTeamsView
+                  isDark={isDark}
+                  store={store}
+                  partnerName={character.name}
+                  onStoreUpdated={(nextStore) => setStore(nextStore)}
+                  onDirectCallTeam={(tid) => {
+                    setTargetTeamId(tid);
+                    setActiveNav('main_chat');
+                    toast.success(`${AGENT_TEAM_MAP[tid]?.name || '팀'}을 대화창에 바로 호출했습니다!`);
+                  }}
+                  onJumpToMainChat={() => {
+                    setTargetTeamId(null);
+                    setActiveNav('main_chat');
+                  }}
+                  onNavigate={(path) => router.push(path)}
+                />
               </div>
             </div>
           ) : (
