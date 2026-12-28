@@ -29,12 +29,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useData } from "@/context/DataContext";
 import { DailyMissionCard } from "@/components/DailyMissionCard";
 import HomePartnerBriefingBar from "@/components/ai-partner/HomePartnerBriefingBar";
+import PartnerAvatar from "@/components/ai-partner/PartnerAvatar";
+import { DEFAULT_PARTNER_CHARACTER } from "@/lib/partnerCharacterCatalog";
 import ReactMarkdown from "react-markdown";
 
-export default function Home() {
+function HomeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isChangeMode = searchParams.get("change") === "true";
+  const isClassicView = searchParams.get("view") === "classic";
   const { data: session, status, update } = useSession();
   const { data: currentData, monthlyData, selectedMonth } = useData();
 
@@ -44,6 +47,19 @@ export default function Home() {
   const clinicName = (session?.user as any)?.clinicName;
   const age = (session?.user as any)?.age;
   const phone = (session?.user as any)?.phone;
+  const userRole = (session?.user as any)?.role || "director";
+  const approvalStatus = (session?.user as any)?.approvalStatus || "pending";
+  const isBlocked = Boolean((session?.user as any)?.isBlocked) || approvalStatus === "blocked";
+  const masterEmail = process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com";
+  const isMaster = session?.user?.email?.toLowerCase() === masterEmail.toLowerCase();
+  const canOpenUnifiedAzit =
+    status === "authenticated" &&
+    userRole !== "staff" &&
+    (isMaster || (approvalStatus === "approved" && !isBlocked)) &&
+    Boolean(realName && clinicName && phone) &&
+    Boolean(selectedEmr) &&
+    !isChangeMode &&
+    !isClassicView;
 
   const [showProfileSetup, setShowProfileSetup] = React.useState(false);
   const [profileForm, setProfileForm] = React.useState({ realName: userName, clinicName: "", age: "", phone: "" });
@@ -90,6 +106,17 @@ export default function Home() {
       }
     }
   }, [status, realName, clinicName, phone, age, userName]);
+
+  // A안: 승인된 원장님·마스터는 로그인 시 통합 아지트 화면(/ai-partner)을 기본 홈으로 바로 오픈
+  React.useEffect(() => {
+    if (status === "authenticated" && userRole === "staff") {
+      router.replace("/employee/reception");
+      return;
+    }
+    if (canOpenUnifiedAzit) {
+      router.replace("/ai-partner");
+    }
+  }, [status, userRole, canOpenUnifiedAzit, router]);
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,16 +235,13 @@ export default function Home() {
 
         <div className="max-w-md w-full space-y-8 text-center relative z-10">
           <div className="space-y-4">
-            <div className="inline-block bg-[#ECE9E2] border-2 border-emerald-400/50 rounded-full shadow-[0_0_35px_rgba(16,185,129,0.28)] mb-2 relative w-28 h-28 overflow-hidden mx-auto">
-              <video
-                src="/avatars/azit-wink-motion.mp4"
-                poster="/avatars/azit-mascot.jpg"
-                autoPlay
-                loop
-                muted
-                playsInline
-                aria-label="아지트 로고"
-                className="w-full h-full object-cover scale-[1.24] translate-y-[7%] hover:scale-[1.3] transition-transform duration-500 pointer-events-none"
+            <div className="flex justify-center mb-2">
+              <PartnerAvatar
+                avatar={DEFAULT_PARTNER_CHARACTER.avatar}
+                state="idle"
+                size="md"
+                preferMotion
+                interactiveWink
               />
             </div>
             <h1 className="text-4xl font-black text-white tracking-tight">아지트</h1>
@@ -570,7 +594,7 @@ export default function Home() {
                       if (res.ok) {
                         toast.success(`${emr.name}로 차트가 귀속되었습니다.`);
                         await update();
-                        router.push(`/`);
+                        router.push(`/ai-partner`);
                       } else {
                         router.push(`/emr/${emr.id}`);
                       }
@@ -596,7 +620,23 @@ export default function Home() {
     );
   }
 
-  // 3. AI 경영 비서 홈 화면 (차트가 이미 귀속된 경우)
+  // 3. 승인된 원장님 기본 홈 -> 통합 아지트(/ai-partner)로 매끄럽게 진입 (classic view 제외)
+  if (canOpenUnifiedAzit) {
+    return (
+      <main className="min-h-screen bg-[#031C13] flex flex-col items-center justify-center gap-4 text-white/80">
+        <PartnerAvatar
+          avatar={DEFAULT_PARTNER_CHARACTER.avatar}
+          state="idle"
+          size="sm"
+          preferMotion
+          interactiveWink
+        />
+        <p className="text-sm font-bold text-emerald-100/80">아지트 통합 화면을 여는 중...</p>
+      </main>
+    );
+  }
+
+  // 3.5 클래식 대시보드 요약 (?view=classic)
   const formatNumber = (num: number) => new Intl.NumberFormat("ko-KR").format(num || 0);
 
   return (
@@ -777,10 +817,24 @@ export default function Home() {
               <span className="hover:text-slate-400 cursor-pointer transition-colors">개인정보처리방침</span>
               <span className="hover:text-slate-400 cursor-pointer transition-colors">고객센터</span>
             </div>
-            <p>© 2026 BARUN CONSULTING. ALL RIGHTS RESERVED.</p>
+            <p>© 2026 AZIT · BARUN CONSULTING. ALL RIGHTS RESERVED.</p>
           </footer>
         </main>
       </div>
     </DashboardLayout>
+  );
+}
+
+export default function Home() {
+  return (
+    <React.Suspense
+      fallback={
+        <main className="min-h-screen bg-[#031C13] flex items-center justify-center">
+          <div className="w-12 h-12 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+        </main>
+      }
+    >
+      <HomeContent />
+    </React.Suspense>
   );
 }

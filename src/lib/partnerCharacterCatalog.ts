@@ -27,6 +27,7 @@ export const AZIT_OFFICIAL_MASCOT = {
   videoUrl: "/avatars/azit-wink-motion.mp4",
   listeningVideoUrl: "/avatars/azit-listening-motion.mp4",
   thinkingVideoUrl: "/avatars/azit-thinking-motion.mp4",
+  speakingVideoUrl: "/avatars/azit-speaking-motion.mp4",
 } as const;
 
 export const AZIT_SIGNATURE_VOICE: PartnerVoicePreset = {
@@ -48,6 +49,7 @@ export const AZIT_SIGNATURE_VOICE: PartnerVoicePreset = {
     videoUrl: AZIT_OFFICIAL_MASCOT.videoUrl,
     listeningVideoUrl: AZIT_OFFICIAL_MASCOT.listeningVideoUrl,
     thinkingVideoUrl: AZIT_OFFICIAL_MASCOT.thinkingVideoUrl,
+    speakingVideoUrl: AZIT_OFFICIAL_MASCOT.speakingVideoUrl,
     auraColor: "emerald",
   },
 };
@@ -87,6 +89,7 @@ export const DEFAULT_PARTNER_CHARACTER: PartnerCharacterConfig = {
     videoUrl: AZIT_OFFICIAL_MASCOT.videoUrl,
     listeningVideoUrl: AZIT_OFFICIAL_MASCOT.listeningVideoUrl,
     thinkingVideoUrl: AZIT_OFFICIAL_MASCOT.thinkingVideoUrl,
+    speakingVideoUrl: AZIT_OFFICIAL_MASCOT.speakingVideoUrl,
     auraColor: "emerald",
   },
   updatedAt: new Date(0).toISOString(),
@@ -126,6 +129,7 @@ export function normalizeCharacterConfig(
       videoUrl: AZIT_OFFICIAL_MASCOT.videoUrl,
       listeningVideoUrl: AZIT_OFFICIAL_MASCOT.listeningVideoUrl,
       thinkingVideoUrl: AZIT_OFFICIAL_MASCOT.thinkingVideoUrl,
+      speakingVideoUrl: AZIT_OFFICIAL_MASCOT.speakingVideoUrl,
       auraColor,
     },
     updatedAt:

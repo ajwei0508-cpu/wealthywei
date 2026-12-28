@@ -1,6 +1,6 @@
 'use client';
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { AURA_HEX_MAP, AZIT_OFFICIAL_MASCOT } from "@/lib/partnerCharacterCatalog";
 import type { PartnerAvatarConfig } from "@/types/aiPartner";
@@ -13,6 +13,8 @@ interface PartnerAvatarProps {
   audioLevel?: number;
   size?: "xs" | "sm" | "md" | "lg";
   preferMotion?: boolean;
+  interactiveWink?: boolean;
+  winkTrigger?: number;
   className?: string;
 }
 
@@ -29,14 +31,17 @@ export default function PartnerAvatar({
   audioLevel = 0,
   size = "md",
   preferMotion,
+  interactiveWink = true,
+  winkTrigger = 0,
   className = "",
 }: PartnerAvatarProps) {
   const aura = AURA_HEX_MAP[avatar?.auraColor || "emerald"] || AURA_HEX_MAP.emerald;
   const clampedLevel = Math.max(0, Math.min(1, audioLevel));
   const showRings = size === "md" || size === "lg";
-  const shouldPlayMotion =
+  const allowMotion =
     preferMotion ??
-    (size !== "xs" ||
+    (interactiveWink ||
+      size !== "xs" ||
       state === "speaking" ||
       state === "thinking" ||
       state === "listening");
@@ -47,52 +52,135 @@ export default function PartnerAvatar({
     avatar?.listeningVideoUrl || AZIT_OFFICIAL_MASCOT.listeningVideoUrl;
   const thinkingVideoUrl =
     avatar?.thinkingVideoUrl || AZIT_OFFICIAL_MASCOT.thinkingVideoUrl;
+  const speakingVideoUrl =
+    avatar?.speakingVideoUrl || AZIT_OFFICIAL_MASCOT.speakingVideoUrl;
+
   const isListening = state === "listening";
   const isThinking = state === "thinking";
+  const isSpeaking = state === "speaking";
+  const isIdle = !isListening && !isThinking && !isSpeaking;
+
+  const [isWinking, setIsWinking] = useState(false);
+  const winkVideoRef = useRef<HTMLVideoElement | null>(null);
+  const listeningVideoRef = useRef<HTMLVideoElement | null>(null);
+  const thinkingVideoRef = useRef<HTMLVideoElement | null>(null);
+  const speakingVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  const triggerWink = () => {
+    if (!allowMotion || !isIdle) return;
+    setIsWinking(true);
+    const vid = winkVideoRef.current;
+    if (vid) {
+      try {
+        vid.currentTime = 0;
+        const p = vid.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => setIsWinking(false));
+        }
+      } catch {
+        setIsWinking(false);
+      }
+    }
+  };
+
+  // External wink trigger (e.g., clicking "기본 (윙크)" button in settings modal)
+  const prevTriggerRef = useRef(winkTrigger);
+  useEffect(() => {
+    if (winkTrigger !== prevTriggerRef.current) {
+      prevTriggerRef.current = winkTrigger;
+      if (winkTrigger > 0 && isIdle) {
+        triggerWink();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [winkTrigger, isIdle]);
+
+  // Cancel wink immediately if avatar enters an active state (listening / thinking / speaking)
+  useEffect(() => {
+    if (!isIdle && isWinking) {
+      setIsWinking(false);
+      try {
+        winkVideoRef.current?.pause();
+      } catch {}
+    }
+  }, [isIdle, isWinking]);
+
+  // Play only the active state video & pause hidden videos for crisp 60fps and low CPU/battery use
+  useEffect(() => {
+    if (!allowMotion) return;
+    const syncVideo = (el: HTMLVideoElement | null, active: boolean) => {
+      if (!el) return;
+      if (active) {
+        try {
+          const p = el.play();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch {}
+      } else {
+        try {
+          el.pause();
+        } catch {}
+      }
+    };
+    syncVideo(listeningVideoRef.current, isListening);
+    syncVideo(thinkingVideoRef.current, isThinking);
+    syncVideo(speakingVideoRef.current, isSpeaking);
+  }, [allowMotion, isListening, isThinking, isSpeaking]);
+
+  const showWinkVideo = allowMotion && isIdle && isWinking;
 
   return (
     <div
-      className={`relative inline-flex items-center justify-center shrink-0 select-none ${SIZE_MAP[size]} ${className}`}
+      onClick={() => {
+        if (interactiveWink && isIdle) {
+          triggerWink();
+        }
+      }}
+      title={interactiveWink && isIdle ? "클릭하면 윙크해요!" : undefined}
+      className={`relative inline-flex items-center justify-center shrink-0 select-none ${
+        interactiveWink && isIdle ? "cursor-pointer" : ""
+      } ${SIZE_MAP[size]} ${className}`}
     >
       {/* Ambient Aura */}
       <motion.div
         className="absolute inset-0 rounded-full blur-xl pointer-events-none"
         style={{ background: aura.glow }}
         animate={
-          state === "speaking"
+          isSpeaking
             ? { scale: 1.05 + clampedLevel * 0.25, opacity: 0.7 + clampedLevel * 0.25 }
-            : state === "listening"
+            : isListening
             ? { scale: [1, 1.15, 1], opacity: [0.45, 0.75, 0.45] }
             : isThinking
             ? { scale: [1, 1.12, 1], opacity: [0.4, 0.72, 0.4] }
+            : isWinking
+            ? { scale: 1.08, opacity: 0.55 }
             : { scale: 1, opacity: 0.35 }
         }
         transition={{
-          duration: state === "speaking" ? 0.12 : 1.8,
-          repeat: state === "speaking" ? 0 : Infinity,
+          duration: isSpeaking ? 0.12 : 1.8,
+          repeat: isSpeaking || isWinking ? 0 : Infinity,
         }}
       />
 
       {/* Reactive Muse Rings */}
-      {showRings && (state === "speaking" || state === "listening" || isThinking) && (
+      {showRings && (isSpeaking || isListening || isThinking) && (
         <>
           <motion.div
             className="absolute -inset-2 rounded-full border-2 pointer-events-none"
             style={{
               borderColor:
-                state === "listening"
+                isListening
                   ? "#34D399"
                   : isThinking
                   ? "#FBBF24"
                   : aura.primary,
             }}
             animate={{
-              scale: state === "speaking" ? 1 + clampedLevel * 0.18 : [1, 1.1, 1],
-              opacity: state === "speaking" ? 0.4 + clampedLevel * 0.45 : [0.3, 0.75, 0.3],
+              scale: isSpeaking ? 1 + clampedLevel * 0.18 : [1, 1.1, 1],
+              opacity: isSpeaking ? 0.4 + clampedLevel * 0.45 : [0.3, 0.75, 0.3],
             }}
             transition={{
-              duration: state === "speaking" ? 0.1 : 1.3,
-              repeat: state === "speaking" ? 0 : Infinity,
+              duration: isSpeaking ? 0.1 : 1.3,
+              repeat: isSpeaking ? 0 : Infinity,
             }}
           />
           {size === "lg" && (
@@ -106,7 +194,7 @@ export default function PartnerAvatar({
         </>
       )}
 
-      {/* Official Azit Mascot Circle (Seamless Wink <-> Listening <-> Thinking Crossfade) */}
+      {/* Official Azit Mascot Circle: Crisp Static Image by Default + Click-to-Wink + 3 Active Motions */}
       <motion.div
         className="relative w-full h-full rounded-full overflow-hidden border-2 shadow-xl bg-[#ECE9E2]"
         style={{
@@ -118,66 +206,91 @@ export default function PartnerAvatar({
               : aura.primary,
         }}
         animate={
-          state === "speaking"
+          isSpeaking
             ? { y: [0, -2 - clampedLevel * 4, 0], scale: 1 + clampedLevel * 0.045 }
             : isListening
             ? { y: [0, -2, 0] }
             : isThinking
             ? { y: [0, -3, 0] }
-            : { y: [0, -2, 0] }
+            : isWinking
+            ? { scale: [1, 1.04, 1] }
+            : { y: 0, scale: 1 }
         }
         transition={{
-          duration: state === "speaking" ? 0.25 : state === "idle" ? 3.2 : 1.8,
-          repeat: Infinity,
+          duration: isSpeaking ? 0.25 : isWinking ? 0.45 : 1.8,
+          repeat: isSpeaking || isListening || isThinking ? Infinity : 0,
           ease: "easeInOut",
         }}
       >
-        {shouldPlayMotion ? (
+        {/* Base Static Official Mascot Portrait (Always visible when idle & not winking) */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={posterUrl}
+          alt="아지트 공식 마스코트"
+          draggable={false}
+          className={`absolute inset-0 w-full h-full object-cover select-none pointer-events-none transition-opacity duration-200 ${
+            showWinkVideo || isListening || isThinking || isSpeaking
+              ? "opacity-0"
+              : "opacity-100"
+          }`}
+        />
+
+        {allowMotion && (
           <>
-            {/* Default Winking Motion (idle / speaking) */}
+            {/* Click-triggered One-Shot Wink Motion */}
             <video
+              ref={winkVideoRef}
               src={winkVideoUrl}
               poster={posterUrl}
-              autoPlay
-              loop
+              preload="auto"
               muted
               playsInline
-              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-300 ${
-                isThinking || isListening ? "opacity-0" : "opacity-100"
+              onEnded={() => setIsWinking(false)}
+              onError={() => setIsWinking(false)}
+              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-200 ${
+                showWinkVideo ? "opacity-100" : "opacity-0"
               }`}
             />
             {/* Listening Motion (perks up ears when listening / user typing) */}
             <video
+              ref={listeningVideoRef}
               src={listeningVideoUrl}
               poster={posterUrl}
-              autoPlay
+              preload="auto"
               loop
               muted
               playsInline
-              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-300 ${
+              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-250 ${
                 isListening ? "opacity-100" : "opacity-0"
               }`}
             />
-            {/* Thinking Motion (automatically crossfades in when state === "thinking") */}
+            {/* Thinking Motion */}
             <video
+              ref={thinkingVideoRef}
               src={thinkingVideoUrl}
               poster={posterUrl}
-              autoPlay
+              preload="auto"
               loop
               muted
               playsInline
-              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-300 ${
+              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-250 ${
                 isThinking ? "opacity-100" : "opacity-0"
               }`}
             />
+            {/* Speaking Motion */}
+            <video
+              ref={speakingVideoRef}
+              src={speakingVideoUrl}
+              poster={posterUrl}
+              preload="auto"
+              loop
+              muted
+              playsInline
+              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-250 ${
+                isSpeaking ? "opacity-100" : "opacity-0"
+              }`}
+            />
           </>
-        ) : (
-          <img
-            src={posterUrl}
-            alt="아지트 공식 마스코트"
-            draggable={false}
-            className="w-full h-full object-cover select-none"
-          />
         )}
       </motion.div>
     </div>

@@ -342,6 +342,7 @@ export interface PartnerAvatarConfig {
   videoUrl?: string;
   listeningVideoUrl?: string;
   thinkingVideoUrl?: string;
+  speakingVideoUrl?: string;
   auraColor: PartnerAvatarAuraColor;
 }
 

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/DashboardLayout';
+import AzitUnifiedSidebar from '@/components/AzitUnifiedSidebar';
 import toast from 'react-hot-toast';
 import {
   ArrowUp,
@@ -50,7 +51,11 @@ import {
   formatKoreanSubject,
   getVoicePreset,
 } from '@/lib/partnerCharacterCatalog';
-import { speakPartnerText, stopPartnerSpeech } from '@/lib/partnerVoicePlayer';
+import {
+  prefetchPartnerVoice,
+  speakPartnerText,
+  stopPartnerSpeech,
+} from '@/lib/partnerVoicePlayer';
 import type {
   AiPartnerStoreData,
   ClinicLiveSnapshot,
@@ -251,10 +256,23 @@ export default function AiPartnerPage() {
   const [snapshot, setSnapshot] = useState<ClinicLiveSnapshot | null>(null);
   const [directorName, setDirectorName] = useState('원장');
 
-  // Meta Muse Layout States
+  // Meta Muse Layout States (default collapsed on mobile so full chat opens cleanly)
   const [isDark, setIsDark] = useState(false); // Crisp Meta Muse Light default
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [showAvatarDock, setShowAvatarDock] = useState(true);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncViewport = () => {
+      const mobile = window.innerWidth < 1024;
+      setIsMobileViewport(mobile);
+      setSidebarOpen(!mobile);
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    return () => window.removeEventListener('resize', syncViewport);
+  }, []);
   const [activeNav, setActiveNav] = useState<ActiveMuseNav>('main_chat');
   const [activeSideChatId, setActiveSideChatId] = useState<string | null>(null);
   const [callOverlay, setCallOverlay] = useState<'none' | 'fullscreen' | 'voice'>('none');
@@ -368,6 +386,50 @@ export default function AiPartnerPage() {
 
   useEffect(() => {
     fetchState();
+  }, []);
+
+  // Support 1-click deep links from unified sidebar on other pages (?view=..., ?grade=..., ?sideChat=..., ?open=...)
+  const deepLinkAppliedRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkAppliedRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const view = params.get('view');
+    const grade = params.get('grade');
+    const sideChatParam = params.get('sideChat');
+    const openParam = params.get('open');
+    if (!view && !grade && !sideChatParam && !openParam) return;
+    deepLinkAppliedRef.current = true;
+
+    const validViews: ActiveMuseNav[] = [
+      'main_chat',
+      'feed',
+      'ideas',
+      'goals',
+      'library',
+      'sms',
+      'applicants',
+      'okchart',
+    ];
+    if (view && validViews.includes(view as ActiveMuseNav)) {
+      setActiveNav(view as ActiveMuseNav);
+    }
+    if (grade === 'A' || grade === 'B' || grade === 'C') {
+      setApplicantGradeFilter(grade);
+      setActiveNav('applicants');
+    }
+    if (sideChatParam) {
+      setActiveSideChatId(sideChatParam);
+      setActiveNav('side_chat');
+    }
+    if (openParam === 'character') {
+      setIsCharacterStudioOpen(true);
+    } else if (openParam === 'morning') {
+      setIsMorningOpen(true);
+    } else if (openParam === 'personality') {
+      setIsPersonalityOpen(true);
+    } else if (openParam === 'new_side_chat') {
+      handleCreateSideChat();
+    }
   }, []);
 
   const activeSideChat = useMemo(() => {
@@ -1119,7 +1181,7 @@ export default function AiPartnerPage() {
       : '오케이차트 현황';
 
   return (
-    <DashboardLayout>
+    <DashboardLayout hideSidebar>
       {/* Hidden unlimited resume uploader accessible from chat (+) and Spaces */}
       <input
         ref={applicantFileRef}
@@ -1130,304 +1192,92 @@ export default function AiPartnerPage() {
         className="hidden"
       />
 
-      <div className={`h-screen w-full overflow-hidden flex relative ${shellBg}`}>
-        {/* ZONE 1: Meta Muse Structured Left Sidebar */}
-        {sidebarOpen && (
-          <aside
-            className={`w-[258px] shrink-0 h-full border-r flex flex-col select-none z-20 ${railBg}`}
-          >
-            {/* Top Agent Switcher */}
-            <div className={`h-14 px-3.5 border-b flex items-center justify-between gap-2 ${isDark ? 'border-white/10' : 'border-slate-200/80'}`}>
-              <button
-                type="button"
-                onClick={() => setActiveNav('main_chat')}
-                className="flex items-center gap-2.5 min-w-0 text-left"
-              >
-                <PartnerAvatar avatar={character.avatar} state={avatarState} audioLevel={audioLevel} size="xs" preferMotion />
-                <div className="min-w-0">
-                  <p className={`text-xs font-black truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                    {character.name}
-                  </p>
-                  <p className={`text-[10px] truncate ${mutedText}`}>{activeVoicePreset.badge}</p>
-                </div>
-              </button>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsCharacterStudioOpen(true)}
-                  className={`p-1.5 rounded-lg transition-colors ${railHover} ${mutedText}`}
-                  title="캐릭터 · 이름 · 목소리 꾸미기"
-                >
-                  <Pencil size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCreateSideChat}
-                  className={`p-1.5 rounded-lg transition-colors ${railHover} ${mutedText}`}
-                  title="새 사이드 채팅"
-                >
-                  <Plus size={15} />
-                </button>
-              </div>
+      <div className={`h-[100dvh] w-full overflow-hidden flex relative ${shellBg}`}>
+        {/* ZONE 1: Unified Azit & Clinic Left Sidebar (Desktop Inline / Mobile Slide-Over Drawer) */}
+        {sidebarOpen && !isMobileViewport && (
+          <AzitUnifiedSidebar
+            mode="partner"
+            theme={isDark ? 'dark' : 'light'}
+            activeNav={activeNav}
+            activeSideChatId={activeSideChatId}
+            applicantGradeFilter={applicantGradeFilter}
+            character={character}
+            avatarState={avatarState}
+            audioLevel={audioLevel}
+            store={store}
+            rescanning={rescanning}
+            onSelectNav={(nav) => setActiveNav(nav)}
+            onSelectSideChat={(id) => {
+              setActiveSideChatId(id);
+              setActiveNav('side_chat');
+            }}
+            onCreateSideChat={handleCreateSideChat}
+            onDeleteSideChat={handleDeleteSideChat}
+            onSelectApplicantGrade={(g) => setApplicantGradeFilter(g)}
+            onOpenCharacterStudio={() => setIsCharacterStudioOpen(true)}
+            onOpenMorningAlert={() => {
+              if (store?.morningAlert) {
+                setMorningDraft((prev) => prev || store.morningAlert);
+                setMorningPreview(store.morningAlert.lastPreview || morningPreview);
+              }
+              setIsMorningOpen(true);
+            }}
+            onOpenPersonality={() => setIsPersonalityOpen(true)}
+            onRescan={handleRescan}
+          />
+        )}
+
+        {sidebarOpen && isMobileViewport && (
+          <div className="fixed inset-0 z-50 flex">
+            <div
+              className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+              onClick={() => setSidebarOpen(false)}
+            />
+            <div className="relative z-10 h-full">
+              <AzitUnifiedSidebar
+                mode="partner"
+                theme={isDark ? 'dark' : 'light'}
+                isMobileDrawer
+                onCloseMobile={() => setSidebarOpen(false)}
+                activeNav={activeNav}
+                activeSideChatId={activeSideChatId}
+                applicantGradeFilter={applicantGradeFilter}
+                character={character}
+                avatarState={avatarState}
+                audioLevel={audioLevel}
+                store={store}
+                rescanning={rescanning}
+                onSelectNav={(nav) => setActiveNav(nav)}
+                onSelectSideChat={(id) => {
+                  setActiveSideChatId(id);
+                  setActiveNav('side_chat');
+                }}
+                onCreateSideChat={handleCreateSideChat}
+                onDeleteSideChat={handleDeleteSideChat}
+                onSelectApplicantGrade={(g) => setApplicantGradeFilter(g)}
+                onOpenCharacterStudio={() => {
+                  setSidebarOpen(false);
+                  setIsCharacterStudioOpen(true);
+                }}
+                onOpenMorningAlert={() => {
+                  if (store?.morningAlert) {
+                    setMorningDraft((prev) => prev || store.morningAlert);
+                    setMorningPreview(store.morningAlert.lastPreview || morningPreview);
+                  }
+                  setSidebarOpen(false);
+                  setIsMorningOpen(true);
+                }}
+                onOpenPersonality={() => {
+                  setSidebarOpen(false);
+                  setIsPersonalityOpen(true);
+                }}
+                onRescan={() => {
+                  setSidebarOpen(false);
+                  handleRescan();
+                }}
+              />
             </div>
-
-            {/* Scrollable Muse Navigation */}
-            <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5 custom-scrollbar">
-              {/* Primary Chat & Side Chats */}
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveNav('main_chat')}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                    activeNav === 'main_chat' ? railActive : railHover
-                  }`}
-                >
-                  <MessageCircle size={15} className="text-[#0064E0] shrink-0" />
-                  <span className="flex-1 text-left truncate">메인 대화</span>
-                  {pendingApprovals.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#0064E0] text-white text-[9px] font-black">
-                      {pendingApprovals.length}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCreateSideChat}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-                >
-                  <GitBranch size={15} className="text-violet-500 shrink-0" />
-                  <span className="flex-1 text-left truncate">사이드 채팅 추가</span>
-                  <Plus size={12} className={mutedText} />
-                </button>
-
-                {(store?.sideChats || []).length > 0 && (
-                  <div className="pl-3 pt-0.5 space-y-0.5">
-                    {(store?.sideChats || []).map((sc) => {
-                      const active = activeNav === 'side_chat' && activeSideChatId === sc.id;
-                      return (
-                        <div
-                          key={sc.id}
-                          className={`group flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] transition-all ${
-                            active ? railActive : railHover
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveSideChatId(sc.id);
-                              setActiveNav('side_chat');
-                            }}
-                            className="flex-1 text-left truncate"
-                          >
-                            {sc.title}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSideChat(sc.id)}
-                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-rose-500 transition-opacity"
-                            title="사이드 채팅 삭제"
-                          >
-                            <Trash2 size={11} />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* TABS (Exact Meta Muse structure) */}
-              <div className="space-y-1">
-                <p className={`px-3 text-[10px] font-black tracking-wider uppercase ${mutedText}`}>
-                  TABS
-                </p>
-                {(
-                  [
-                    { id: 'feed', label: '피드', icon: Newspaper, badge: 0 },
-                    { id: 'ideas', label: '아이디어', icon: Lightbulb, badge: 0 },
-                    { id: 'goals', label: '목표', icon: Target, badge: openIssues.length },
-                    { id: 'library', label: '라이브러리', icon: FolderOpen, badge: 0 },
-                  ] as const
-                ).map((item) => {
-                  const Icon = item.icon;
-                  const active = activeNav === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveNav(item.id)}
-                      className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                        active ? railActive : railHover
-                      }`}
-                    >
-                      <Icon size={15} className={active ? 'text-[#0064E0]' : mutedText} />
-                      <span className="flex-1 text-left">{item.label}</span>
-                      {item.badge > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-500 text-[10px] font-black">
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* SPACES (Exact Meta Muse pinned mini-apps) */}
-              <div className="space-y-1">
-                <p className={`px-3 text-[10px] font-black tracking-wider uppercase ${mutedText}`}>
-                  SPACES
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveNav('sms')}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                    activeNav === 'sms' ? railActive : railHover
-                  }`}
-                >
-                  <MailCheck size={15} className="text-amber-500 shrink-0" />
-                  <span className="flex-1 text-left truncate">문자 결재함</span>
-                  {pendingApprovals.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black">
-                      {pendingApprovals.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setApplicantGradeFilter('ALL');
-                    setActiveNav('applicants');
-                  }}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                    activeNav === 'applicants' && applicantGradeFilter === 'ALL' ? railActive : railHover
-                  }`}
-                >
-                  <Users size={15} className="text-emerald-500 shrink-0" />
-                  <span className="flex-1 text-left truncate">채용 지원자 보드</span>
-                  {(store?.applicants?.length || 0) > 0 && (
-                    <span className={`text-[10px] font-bold ${mutedText}`}>
-                      {store!.applicants.length}
-                    </span>
-                  )}
-                </button>
-                {/* Grade Sub-Menu: A / B / C 직통 클릭 */}
-                <div className="pl-5 space-y-0.5">
-                  {(
-                    [
-                      {
-                        grade: 'A' as const,
-                        label: 'A등급 이력서',
-                        dot: 'bg-emerald-500',
-                        count: (store?.applicants || []).filter((a) => a.grade === 'A').length,
-                      },
-                      {
-                        grade: 'B' as const,
-                        label: 'B등급 이력서',
-                        dot: 'bg-amber-400',
-                        count: (store?.applicants || []).filter((a) => a.grade === 'B').length,
-                      },
-                      {
-                        grade: 'C' as const,
-                        label: 'C등급 이력서',
-                        dot: 'bg-rose-500',
-                        count: (store?.applicants || []).filter((a) => a.grade === 'C').length,
-                      },
-                    ]
-                  ).map((g) => {
-                    const active = activeNav === 'applicants' && applicantGradeFilter === g.grade;
-                    return (
-                      <button
-                        key={g.grade}
-                        type="button"
-                        onClick={() => {
-                          setApplicantGradeFilter(g.grade);
-                          setActiveNav('applicants');
-                        }}
-                        className={`w-full px-2.5 py-1.5 rounded-xl text-[11px] flex items-center gap-2 transition-all ${
-                          active ? railActive : railHover
-                        }`}
-                      >
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${g.dot}`} />
-                        <span className="flex-1 text-left truncate">{g.label}</span>
-                        <span className={`text-[10px] font-bold ${mutedText}`}>{g.count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveNav('okchart')}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-                    activeNav === 'okchart' ? railActive : railHover
-                  }`}
-                >
-                  <BarChart3 size={15} className="text-sky-500 shrink-0" />
-                  <span className="flex-1 text-left truncate">오케이차트 현황</span>
-                </button>
-              </div>
-
-              {/* CHANNELS */}
-              <div className="space-y-1">
-                <p className={`px-3 text-[10px] font-black tracking-wider uppercase ${mutedText}`}>
-                  CHANNELS
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (store?.morningAlert) {
-                      setMorningDraft((prev) => prev || store.morningAlert);
-                      setMorningPreview(store.morningAlert.lastPreview || morningPreview);
-                    }
-                    setIsMorningOpen(true);
-                  }}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-                >
-                  <Bell size={14} className={store?.morningAlert?.enabled ? 'text-emerald-500' : mutedText} />
-                  <span className="flex-1 text-left truncate">아침 08:30 알림</span>
-                  <span
-                    className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${
-                      store?.morningAlert?.enabled
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                        : isDark
-                        ? 'bg-white/10 text-slate-400'
-                        : 'bg-slate-200 text-slate-500'
-                    }`}
-                  >
-                    {store?.morningAlert?.enabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPersonalityOpen(true)}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-                >
-                  <UserCheck size={14} className={store?.careerDna?.linked ? 'text-[#0064E0]' : mutedText} />
-                  <span className="flex-1 text-left truncate">원장님 성향 설정</span>
-                  <span className="text-[9px] font-bold text-[#0064E0]">
-                    {store?.careerDna?.linked ? '연동' : store?.personality ? '완료' : '진단'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRescan}
-                  disabled={rescanning}
-                  className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all disabled:opacity-50 ${railHover}`}
-                >
-                  <RefreshCw size={14} className={rescanning ? 'animate-spin text-[#0064E0]' : mutedText} />
-                  <span className="flex-1 text-left truncate">차트 지금 재점검</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Bottom Secret Isolation Badge */}
-            <div className={`px-3.5 py-2.5 border-t text-[10px] flex items-center justify-between ${isDark ? 'border-white/10 text-slate-400' : 'border-slate-200/80 text-slate-500'}`}>
-              <span>🔒 원장님 전용 암호화 보관</span>
-              <span className="font-bold text-emerald-500">
-                {store?.lastSelfCheck ? `${store.lastSelfCheck.scorePct}%` : '안전'}
-              </span>
-            </div>
-          </aside>
+          </div>
         )}
 
         {/* ZONE 2: Center Meta Muse Main Canvas */}
@@ -1563,6 +1413,9 @@ export default function AiPartnerPage() {
                               </span>
                               <button
                                 type="button"
+                                onMouseEnter={() =>
+                                  prefetchPartnerVoice(msg.content, character.voicePresetId)
+                                }
                                 onClick={() => playMessageSpeech(msg.id, msg.content)}
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
                                   isPlayingThis
@@ -2062,6 +1915,9 @@ export default function AiPartnerPage() {
               {lastAssistantMsg && (
                 <button
                   type="button"
+                  onMouseEnter={() =>
+                    prefetchPartnerVoice(lastAssistantMsg.content, character.voicePresetId)
+                  }
                   onClick={() => playMessageSpeech(lastAssistantMsg.id, lastAssistantMsg.content)}
                   className={`w-full py-2.5 rounded-2xl text-xs font-black inline-flex items-center justify-center gap-1.5 transition-all ${
                     speakingMessageId === lastAssistantMsg.id

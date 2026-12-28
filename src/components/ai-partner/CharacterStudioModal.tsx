@@ -10,7 +10,11 @@ import {
   AZIT_SIGNATURE_VOICE,
   buildVoiceSampleLine,
 } from "@/lib/partnerCharacterCatalog";
-import { speakPartnerText, stopPartnerSpeech } from "@/lib/partnerVoicePlayer";
+import {
+  prefetchPartnerVoice,
+  speakPartnerText,
+  stopPartnerSpeech,
+} from "@/lib/partnerVoicePlayer";
 import type { PartnerCharacterConfig } from "@/types/aiPartner";
 
 interface CharacterStudioModalProps {
@@ -28,21 +32,25 @@ export default function CharacterStudioModal({
 }: CharacterStudioModalProps) {
   const [draft, setDraft] = useState<PartnerCharacterConfig>(initialCharacter);
   const [previewState, setPreviewState] = useState<PartnerAvatarState>("idle");
+  const [winkTrigger, setWinkTrigger] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
   const [isPlayingSample, setIsPlayingSample] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
+      const nextName = initialCharacter.name || AZIT_OFFICIAL_MASCOT.name;
       setDraft({
         ...initialCharacter,
-        name: initialCharacter.name || AZIT_OFFICIAL_MASCOT.name,
+        name: nextName,
         voicePresetId: "azit_signature",
         avatar: { ...initialCharacter.avatar },
       });
       setPreviewState("idle");
       setAudioLevel(0);
       setIsPlayingSample(false);
+      // Pre-warm signature sample audio silently so clicking preview starts immediately
+      prefetchPartnerVoice(buildVoiceSampleLine(nextName), "azit_signature").catch(() => {});
     } else {
       stopPartnerSpeech();
     }
@@ -110,7 +118,7 @@ export default function CharacterStudioModal({
               마스코트 이름 · 목소리 설정
             </h3>
             <p className="text-[11px] text-emerald-100/65 mt-0.5">
-              원장님만의 파트너 이름을 짓고, 전용 모션(윙크 · 듣는 중 · 생각 중)과 목소리를 설정할 수 있습니다.
+              원장님만의 파트너 이름을 짓고, 4가지 전용 모션(윙크 · 듣는 중 · 생각 중 · 말하는 중)과 목소리를 설정할 수 있습니다.
             </p>
           </div>
           <button
@@ -136,22 +144,25 @@ export default function CharacterStudioModal({
               audioLevel={audioLevel}
               size="md"
               preferMotion
+              interactiveWink
+              winkTrigger={winkTrigger}
             />
 
             <div>
               <h4 className="text-xl font-black text-white">{displayName}</h4>
               <p className="text-xs text-emerald-100/70 mt-0.5">
-                {AZIT_SIGNATURE_VOICE.tagline}
+                {AZIT_SIGNATURE_VOICE.tagline} · 평소엔 정지 이미지, 클릭하면 윙크해요
               </p>
             </div>
 
             {/* Motion State Tester */}
-            <div className="flex items-center gap-1.5 text-[11px] font-bold">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-bold">
               {(
                 [
-                  { id: "idle", label: "기본 모션 (윙크)" },
+                  { id: "idle", label: "기본 (클릭 시 윙크)" },
                   { id: "listening", label: "듣는 중 모션" },
                   { id: "thinking", label: "생각 중 모션" },
+                  { id: "speaking", label: "말하는 중 모션" },
                 ] as Array<{ id: PartnerAvatarState; label: string }>
               ).map((st) => (
                 <button
@@ -162,6 +173,9 @@ export default function CharacterStudioModal({
                     setIsPlayingSample(false);
                     setAudioLevel(0);
                     setPreviewState(st.id);
+                    if (st.id === "idle") {
+                      setWinkTrigger((n) => n + 1);
+                    }
                   }}
                   className={`px-3 py-1.5 rounded-full border transition-all ${
                     previewState === st.id

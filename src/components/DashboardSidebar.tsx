@@ -36,6 +36,9 @@ import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import { resolveClinicMenuPermissions } from "@/lib/menuPermissions";
+import PartnerAvatar from "@/components/ai-partner/PartnerAvatar";
+import { DEFAULT_PARTNER_CHARACTER } from "@/lib/partnerCharacterCatalog";
 
 interface NavItemProps {
   icon: React.ElementType;
@@ -103,7 +106,11 @@ const NavItem = ({ icon: Icon, label, isLocked, isOpen, onClick, children, isAct
   );
 };
 
-export default function DashboardSidebar() {
+export default function DashboardSidebar({
+  isMobileDrawer = false,
+}: {
+  isMobileDrawer?: boolean;
+} = {}) {
   const { data: session } = useSession();
   const [isConsultingOpen, setIsConsultingOpen] = useState(false);
   const [isLiftingOpen, setIsLiftingOpen] = useState(true);
@@ -165,61 +172,22 @@ export default function DashboardSidebar() {
     checkNewItems();
   }, [session?.user?.email, pathname]);
 
-  const masterEmail = process.env.NEXT_PUBLIC_MASTER_EMAIL || "wei0508@naver.com";
-  const isMaster = session?.user?.email?.toLowerCase() === masterEmail.toLowerCase();
+  const perms = resolveClinicMenuPermissions({
+    email: session?.user?.email,
+    role: (session?.user as any)?.role,
+    approvalStatus: (session?.user as any)?.approvalStatus,
+    approvedCategories: (session?.user as any)?.approvedCategories,
+    approvedCategory: (session?.user as any)?.approvedCategory,
+    isBlocked: (session?.user as any)?.isBlocked,
+  });
 
-  const userStatus = (session?.user as any)?.approvalStatus || 'pending';
-  const approvedCategories = (session?.user as any)?.approvedCategories || [];
-  const userCategory = (session?.user as any)?.approvedCategory || '';
-  const userRole = (session?.user as any)?.role || 'director';
-
-  const isConsultingApproved = userStatus === 'approved' && (
-    approvedCategories.includes('consulting') || 
-    approvedCategories.includes('바른컨설팅') || 
-    userCategory === 'consulting' || 
-    userCategory === '바른컨설팅'
-  );
-  const isTreatmentApproved = userStatus === 'approved' && (
-    approvedCategories.includes('treatment') || 
-    approvedCategories.includes('treatment_no_download') || 
-    approvedCategories.includes('consulting') || 
-    approvedCategories.includes('바른진료법') || 
-    approvedCategories.includes('바른컨설팅') || 
-    userCategory === 'treatment' || 
-    userCategory === 'consulting' || 
-    userCategory === '바른진료법' || 
-    userCategory === '바른컨설팅'
-  );
-  const isOpeningApproved = userStatus === 'approved' && (
-    approvedCategories.includes('opening') || 
-    approvedCategories.includes('consulting') || 
-    approvedCategories.includes('바른개원법') || 
-    approvedCategories.includes('바른컨설팅') || 
-    userCategory === 'opening' || 
-    userCategory === 'consulting' || 
-    userCategory === '바른개원법' || 
-    userCategory === '바른컨설팅'
-  );
-  const isPrescriptionApproved = userStatus === 'approved' && (
-    approvedCategories.includes('prescription') || 
-    approvedCategories.includes('consulting') || 
-    approvedCategories.includes('바른처방법') || 
-    approvedCategories.includes('바른컨설팅') ||
-    userCategory === 'prescription' || 
-    userCategory === 'consulting' ||
-    userCategory === '바른처방법' || 
-    userCategory === '바른컨설팅'
-  );
-  const isLiftingApproved = userStatus === 'approved' && (
-    approvedCategories.includes('lifting') || 
-    approvedCategories.includes('consulting') || 
-    approvedCategories.includes('바른리프팅') || 
-    approvedCategories.includes('바른컨설팅') ||
-    userCategory === 'lifting' || 
-    userCategory === 'consulting' ||
-    userCategory === '바른리프팅' ||
-    userCategory === '바른컨설팅'
-  );
+  const isMaster = perms.isMaster;
+  const userRole = perms.isStaff ? 'staff' : 'director';
+  const isConsultingApproved = perms.isConsultingApproved;
+  const isTreatmentApproved = perms.isTreatmentApproved;
+  const isOpeningApproved = perms.isOpeningApproved;
+  const isPrescriptionApproved = perms.isPrescriptionApproved;
+  const isLiftingApproved = perms.isLiftingApproved;
 
   const consultingSubMenus = [
     { label: "AI 차팅", soon: true },
@@ -290,23 +258,22 @@ export default function DashboardSidebar() {
   };
 
   return (
-    <aside className="w-72 h-screen bg-[#031C13] flex flex-col fixed left-0 top-0 z-50 text-white shadow-2xl overflow-hidden border-r border-white/5">
+    <aside
+      className={
+        isMobileDrawer
+          ? "w-72 max-w-[85vw] h-full bg-[#031C13] flex flex-col text-white shadow-2xl overflow-hidden border-r border-white/10"
+          : "w-72 h-screen bg-[#031C13] flex flex-col fixed left-0 top-0 z-50 text-white shadow-2xl overflow-hidden border-r border-white/5"
+      }
+    >
       {/* Logo Section */}
       <Link href="/" className="p-8 pb-10 flex flex-col gap-3 justify-center items-center group">
-        <div className="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center bg-[#ECE9E2] border-2 border-emerald-400/50 shadow-[0_0_22px_rgba(16,185,129,0.28)]">
-          <div className="relative w-full h-full rounded-full overflow-hidden">
-            <video
-              src="/avatars/azit-wink-motion.mp4"
-              poster="/avatars/azit-mascot.jpg"
-              autoPlay
-              loop
-              muted
-              playsInline
-              aria-label="아지트 공식 로고"
-              className="w-full h-full object-cover scale-[1.24] translate-y-[7%] group-hover:scale-[1.3] transition-transform duration-500 pointer-events-none"
-            />
-          </div>
-        </div>
+        <PartnerAvatar
+          avatar={DEFAULT_PARTNER_CHARACTER.avatar}
+          state="idle"
+          size="sm"
+          preferMotion
+          interactiveWink
+        />
         <div className="flex flex-col text-center mt-2">
           <h1 className="text-xl font-black tracking-tighter leading-none">아지트</h1>
           <span className="text-[10px] text-amber-300 font-bold uppercase tracking-widest mt-1">AZIT · AI 경영 플랫폼</span>
