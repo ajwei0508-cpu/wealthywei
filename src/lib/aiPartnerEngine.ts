@@ -2209,27 +2209,15 @@ export async function executeMorningAlertForClinic(params: {
   store.lastSelfCheck = runDailySelfCheck(store, snapshot, true);
   await refreshDailyManagementInsight(store, snapshot, params.clinicName, false);
 
-  // 매일 아침 크론 시 채용된 승인 메뉴 팀 1곳을 실시간 웹 검색으로 자동 자가 발전
-  if (params.isCron) {
+  // 매일 아침 크론 시 마스터 계정에서만 아지트 발전 전담 12개 팀 중 1곳을 실시간 웹 검색으로 자동 자가 발전
+  if (params.isCron && params.clinicEmail.toLowerCase().trim() === MASTER_EMAIL) {
     try {
       const cleanEmail = params.clinicEmail.toLowerCase().trim();
-      const { data: permRow } = await supabaseAdmin
-        .from("user_permissions")
-        .select("approval_status, approved_categories, approved_category, is_blocked")
-        .eq("user_email", cleanEmail)
-        .maybeSingle();
-
       const perms = resolveClinicMenuPermissions(
         {
           email: cleanEmail,
           role: "director",
-          approvalStatus:
-            cleanEmail === MASTER_EMAIL ? "approved" : permRow?.approval_status || "pending",
-          approvedCategories: Array.isArray(permRow?.approved_categories)
-            ? permRow.approved_categories
-            : [],
-          approvedCategory: permRow?.approved_category || "",
-          isBlocked: Boolean(permRow?.is_blocked),
+          approvalStatus: "approved",
         },
         MASTER_EMAIL
       );

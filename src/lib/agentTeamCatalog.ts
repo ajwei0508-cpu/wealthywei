@@ -344,16 +344,16 @@ export function getAgentTeamDef(teamId: string): AgentTeamDefinition | null {
   return (AGENT_TEAM_MAP as Record<string, AgentTeamDefinition>)[teamId] || null;
 }
 
+/**
+ * 아지트 발전 전담 AI 팀은 마스터 관리자 전용 기능입니다.
+ * 일반 원장님·직원·미승인·차단 계정에는 메뉴와 API를 모두 숨기고 차단합니다.
+ */
 export function canDirectorHireTeam(
   teamId: AgentTeamId,
   perms: ClinicMenuPermissions
 ): boolean {
-  if (perms.isStaff || perms.isBlocked) return false;
-  if (perms.isMaster) return true;
-  if (!perms.isApproved) return false;
-  const def = AGENT_TEAM_MAP[teamId];
-  if (!def) return false;
-  return Boolean(perms[def.permissionKey]);
+  if (!perms.isMaster || perms.isStaff || perms.isBlocked) return false;
+  return Boolean(AGENT_TEAM_MAP[teamId]);
 }
 
 export function createEmptyTeamRecord(teamId: AgentTeamId): AgentTeamRecord {
@@ -368,10 +368,9 @@ export function createEmptyTeamRecord(teamId: AgentTeamId): AgentTeamRecord {
 }
 
 /**
- * 저장된 팀 상태를 최신 12개 팀 카탈로그와 승인 권한에 맞춰 안전하게 정규화
- * - 최초 진입 시 원장님이 승인받은 메뉴의 팀은 자동으로 모두 채용(hired=true) 상태로 시작
- * - 원장님이 직접 '쉬게 하기'(hired=false)를 누른 팀은 그 상태를 유지
- * - 미승인 메뉴의 팀은 절대 hired=true 로 활성화되지 않도록 서버/클라이언트 모두에서 강제 잠금
+ * 저장된 팀 상태를 최신 12개 팀 카탈로그와 마스터 권한에 맞춰 안전하게 정규화
+ * - 마스터 계정: 최초 진입 시 12개 발전 팀이 자동으로 모두 채용(hired=true) 상태로 시작
+ * - 일반 원장님·직원 계정: 모든 팀 hired=false 로 강제 잠금 및 비활성화
  */
 export function ensureAgentTeamsState(
   raw?: Record<string, Partial<AgentTeamRecord>> | null,
@@ -381,7 +380,7 @@ export function ensureAgentTeamsState(
   const nowIso = new Date().toISOString();
   for (const def of AGENT_TEAM_CATALOG) {
     const existing = raw?.[def.id];
-    const allowed = perms ? canDirectorHireTeam(def.id, perms) : true;
+    const allowed = perms ? canDirectorHireTeam(def.id, perms) : false;
     const defaultHired = existing === undefined ? true : Boolean(existing.hired);
     result[def.id] = {
       teamId: def.id,

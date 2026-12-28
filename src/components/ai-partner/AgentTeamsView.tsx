@@ -344,21 +344,33 @@ export default function AgentTeamsView({
     );
   };
 
+  if (!perms.isMaster) {
+    return (
+      <div className={`rounded-3xl border p-8 text-center space-y-3 ${cardBg}`}>
+        <Lock size={28} className="mx-auto text-amber-500" />
+        <h3 className="text-base font-black">마스터 전용 공간입니다</h3>
+        <p className={`text-xs ${mutedText}`}>
+          아지트 자가 발전 AI 팀은 마스터 관리자만 열람하고 운영할 수 있습니다.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 pb-10">
       {/* Top Executive Command Banner */}
       <div className={`rounded-3xl border p-5 sm:p-6 space-y-5 ${cardBg}`}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0064E0]/10 text-[#0064E0] text-[11px] font-black">
-              <Sparkles size={12} /> {partnerName} 총괄 · 메뉴별 자가 발전 AI 조직
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-500 text-[11px] font-black">
+              <Sparkles size={12} /> 마스터 전용 (일반 원장님 비노출) · {partnerName} 총괄
             </div>
             <h2 className="text-lg sm:text-xl font-black tracking-tight">
-              AI 팀 채용관 · 자가 발전 본부
+              아지트 발전 전담 12개 AI 팀 본부
             </h2>
             <p className={`text-xs leading-relaxed ${mutedText}`}>
-              승인된 메뉴의 전담 팀을 채용하면, 각 팀이 최신 정보를 실시간 검색해 스스로 지식을 쌓고
-              <strong> 시스템 문제점 · 환자 불편 · 경영 개선 설계</strong>를 계속 제안합니다.
+              일반 원장님 화면에는 보이지 않는 마스터 전용 연구 본부입니다. 12개 메뉴 팀이 최신 정보를 실시간 검색해
+              <strong> 아지트 시스템 문제점 · 사용자 불편 · 경영 개선 설계</strong>를 지속적으로 제안합니다.
             </p>
           </div>
 

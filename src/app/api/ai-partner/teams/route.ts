@@ -72,6 +72,14 @@ export async function POST(req: NextRequest) {
   const auth = await requireClinicAuth({ allowStaff: false });
   if (!auth.ok) return auth.response;
 
+  // 마스터 전용 기능: 일반 원장님 및 직원은 서버 단에서 100% 차단
+  if (!auth.isMaster) {
+    return privateJsonResponse(
+      { ok: false, error: "아지트 발전 전담 AI 팀은 마스터 전용 기능입니다." },
+      403
+    );
+  }
+
   const clinicEmail = auth.clinicEmail;
   const clinicName = auth.clinicName || "우리 한의원";
   const directorName = auth.realName || "원장";

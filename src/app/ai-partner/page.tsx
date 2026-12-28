@@ -283,6 +283,7 @@ export default function AiPartnerPage() {
   );
 
   const hiredTeamDefs = useMemo(() => {
+    if (!perms.isMaster) return [];
     const teamsMap = ensureAgentTeamsState(store?.agentTeams, perms);
     return AGENT_TEAM_CATALOG.filter(
       (def) => canDirectorHireTeam(def.id, perms) && teamsMap[def.id]?.hired
@@ -431,6 +432,7 @@ export default function AiPartnerPage() {
     const sideChatParam = params.get('sideChat');
     const openParam = params.get('open');
     if (!view && !grade && !sideChatParam && !openParam) return;
+    if (view === 'teams' && !session?.user?.email) return;
     deepLinkAppliedRef.current = true;
 
     const validViews: ActiveMuseNav[] = [
@@ -445,7 +447,9 @@ export default function AiPartnerPage() {
       'okchart',
     ];
     if (view && validViews.includes(view as ActiveMuseNav)) {
-      setActiveNav(view as ActiveMuseNav);
+      if (view !== 'teams' || perms.isMaster) {
+        setActiveNav(view as ActiveMuseNav);
+      }
     }
     if (grade === 'A' || grade === 'B' || grade === 'C') {
       setApplicantGradeFilter(grade);
@@ -464,7 +468,7 @@ export default function AiPartnerPage() {
     } else if (openParam === 'new_side_chat') {
       handleCreateSideChat();
     }
-  }, []);
+  }, [session?.user?.email, perms.isMaster]);
 
   const activeSideChat = useMemo(() => {
     if (activeNav !== 'side_chat' || !activeSideChatId) return null;
@@ -1267,7 +1271,7 @@ export default function AiPartnerPage() {
       : activeNav === 'library'
       ? '라이브러리'
       : activeNav === 'teams'
-      ? 'AI 팀 채용관'
+      ? '아지트 발전 팀 (마스터)'
       : activeNav === 'sms'
       ? '문자 결재함'
       : activeNav === 'applicants'
@@ -1737,8 +1741,8 @@ export default function AiPartnerPage() {
                     ))}
                   </div>
 
-                  {/* Direct Team Call & Executive Report Strip (Mobile-scrollable) */}
-                  {activeNav === 'main_chat' && (
+                  {/* Direct Team Call & Executive Report Strip (Master Only — Hidden from Directors) */}
+                  {activeNav === 'main_chat' && perms.isMaster && (
                     <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
                       <button
                         type="button"
@@ -1805,7 +1809,7 @@ export default function AiPartnerPage() {
                             : 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
                         }`}
                       >
-                        + 팀 채용관 ({hiredTeamDefs.length}/12)
+                        + 아지트 발전 팀 ({hiredTeamDefs.length}/12)
                       </button>
                     </div>
                   )}
@@ -1975,7 +1979,7 @@ export default function AiPartnerPage() {
                 </div>
               </div>
             </div>
-          ) : activeNav === 'teams' ? (
+          ) : activeNav === 'teams' && perms.isMaster ? (
             <div className="flex-1 overflow-y-auto custom-scrollbar">
               <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
                 <AgentTeamsView

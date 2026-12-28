@@ -622,27 +622,22 @@ export default function AzitUnifiedSidebar({
           )}
 
           {/* SPACES */}
-          <button
-            type="button"
-            onClick={() => handlePartnerNav('teams')}
-            className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
-              mode === 'partner' && activeNav === 'teams' ? railActive : railHover
-            }`}
-          >
-            <Sparkles size={15} className="text-[#0064E0] shrink-0" />
-            <span className="flex-1 text-left truncate">AI 팀 채용관</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-full text-[9px] font-black ${
-                hiredTeamsCount > 0
-                  ? 'bg-[#0064E0] text-white'
-                  : isDark
-                  ? 'bg-white/10 text-slate-300'
-                  : 'bg-slate-200 text-slate-600'
+          {perms.isMaster && (
+            <button
+              type="button"
+              onClick={() => handlePartnerNav('teams')}
+              className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${
+                mode === 'partner' && activeNav === 'teams' ? railActive : railHover
               }`}
+              title="마스터 전용 · 아지트 발전 12개 AI 팀"
             >
-              {hiredTeamsCount}/12
-            </span>
-          </button>
+              <Sparkles size={15} className="text-[#0064E0] shrink-0" />
+              <span className="flex-1 text-left truncate">아지트 발전 팀</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-500 text-[9px] font-black">
+                마스터 {hiredTeamsCount}/12
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
