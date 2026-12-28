@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/DashboardLayout';
 import AzitUnifiedSidebar from '@/components/AzitUnifiedSidebar';
 import AgentTeamsView from '@/components/ai-partner/AgentTeamsView';
+import LiveBrowserView from '@/components/ai-partner/LiveBrowserView';
 import toast from 'react-hot-toast';
 import {
   ArrowUp,
@@ -432,7 +433,7 @@ export default function AiPartnerPage() {
     const sideChatParam = params.get('sideChat');
     const openParam = params.get('open');
     if (!view && !grade && !sideChatParam && !openParam) return;
-    if (view === 'teams' && !session?.user?.email) return;
+    if ((view === 'teams' || view === 'browser') && !session?.user?.email) return;
     deepLinkAppliedRef.current = true;
 
     const validViews: ActiveMuseNav[] = [
@@ -442,12 +443,13 @@ export default function AiPartnerPage() {
       'goals',
       'library',
       'teams',
+      'browser',
       'sms',
       'applicants',
       'okchart',
     ];
     if (view && validViews.includes(view as ActiveMuseNav)) {
-      if (view !== 'teams' || perms.isMaster) {
+      if ((view !== 'teams' && view !== 'browser') || perms.isMaster) {
         setActiveNav(view as ActiveMuseNav);
       }
     }
@@ -1272,6 +1274,8 @@ export default function AiPartnerPage() {
       ? '라이브러리'
       : activeNav === 'teams'
       ? '아지트 발전 팀 (마스터)'
+      : activeNav === 'browser'
+      ? '라이브 브라우저 (마스터)'
       : activeNav === 'sms'
       ? '문자 결재함'
       : activeNav === 'applicants'
@@ -1811,6 +1815,18 @@ export default function AiPartnerPage() {
                       >
                         + 아지트 발전 팀 ({hiredTeamDefs.length}/12)
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav('browser')}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 border transition-all ${
+                          isDark
+                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                        }`}
+                      >
+                        🌐 라이브 브라우저
+                      </button>
                     </div>
                   )}
 
@@ -1997,6 +2013,20 @@ export default function AiPartnerPage() {
                     setActiveNav('main_chat');
                   }}
                   onNavigate={(path) => router.push(path)}
+                />
+              </div>
+            </div>
+          ) : activeNav === 'browser' && perms.isMaster ? (
+            <div className="flex-1 overflow-y-auto custom-scrollbar">
+              <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
+                <LiveBrowserView
+                  isDark={isDark}
+                  partnerName={character.name}
+                  onStoreUpdated={(nextStore) => setStore(nextStore)}
+                  onJumpToMainChat={() => {
+                    setTargetTeamId(null);
+                    setActiveNav('main_chat');
+                  }}
                 />
               </div>
             </div>
