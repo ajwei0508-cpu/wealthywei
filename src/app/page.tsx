@@ -208,11 +208,20 @@ export default function Home() {
 
         <div className="max-w-md w-full space-y-8 text-center relative z-10">
           <div className="space-y-4">
-            <div className="inline-block bg-white border border-emerald-500/30 rounded-full shadow-[0_0_30px_rgba(255,255,255,0.15)] mb-2 relative w-28 h-28 overflow-hidden mx-auto">
-              <Image src="/logo.png" alt="바른컨설팅 로고" fill className="object-cover scale-[1.15] hover:scale-[1.25] transition-transform duration-500" />
+            <div className="inline-block bg-[#ECE9E2] border-2 border-emerald-400/50 rounded-full shadow-[0_0_35px_rgba(16,185,129,0.28)] mb-2 relative w-28 h-28 overflow-hidden mx-auto">
+              <video
+                src="/avatars/azit-wink-motion.mp4"
+                poster="/avatars/azit-mascot.jpg"
+                autoPlay
+                loop
+                muted
+                playsInline
+                aria-label="아지트 로고"
+                className="w-full h-full object-cover scale-[1.24] translate-y-[7%] hover:scale-[1.3] transition-transform duration-500 pointer-events-none"
+              />
             </div>
-            <h1 className="text-4xl font-black text-white tracking-tight">바른컨설팅</h1>
-            <p className="text-emerald-400/80 font-medium text-lg">데이터로 증명하는 병원 성장의 파트너</p>
+            <h1 className="text-4xl font-black text-white tracking-tight">아지트</h1>
+            <p className="text-emerald-400/80 font-medium text-lg">원장님만을 위한 한의원 AI 경영 동반자</p>
           </div>
 
           <div className="bg-white/5 rounded-full p-1.5 flex shadow-sm border border-white/5 mb-4">

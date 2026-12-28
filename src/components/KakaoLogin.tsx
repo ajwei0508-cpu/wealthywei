@@ -19,7 +19,7 @@ export default function KakaoLogin() {
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold text-white truncate">{session.user?.name} 원장님</p>
-          <p className="text-[11px] text-white/50 font-medium">바른컨설팅 멤버</p>
+          <p className="text-[11px] text-white/50 font-medium">아지트 멤버</p>
         </div>
         <button 
           onClick={() => signOut()}

@@ -9,8 +9,8 @@ import { Toaster } from "react-hot-toast";
 
 
 export const metadata: Metadata = {
-  title: "바른컨설팅 | 메디컬 컨설팅 플랫폼",
-  description: "최고의 메디컬 매니지먼트 서비스, 바른컨설팅",
+  title: "아지트 | 한의원 AI 경영 동반자",
+  description: "원장님만을 위한 한의원 AI 경영 파트너, 아지트",
 };
 
 export default function RootLayout({

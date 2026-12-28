@@ -292,17 +292,26 @@ export default function DashboardSidebar() {
   return (
     <aside className="w-72 h-screen bg-[#031C13] flex flex-col fixed left-0 top-0 z-50 text-white shadow-2xl overflow-hidden border-r border-white/5">
       {/* Logo Section */}
-      <div className="p-8 pb-10 flex flex-col gap-3 justify-center items-center">
-        <div className="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center bg-white border border-emerald-600/30 shadow-[0_0_15px_rgba(255,255,255,0.1)] group">
+      <Link href="/" className="p-8 pb-10 flex flex-col gap-3 justify-center items-center group">
+        <div className="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center bg-[#ECE9E2] border-2 border-emerald-400/50 shadow-[0_0_22px_rgba(16,185,129,0.28)]">
           <div className="relative w-full h-full rounded-full overflow-hidden">
-            <Image src="/logo.png" alt="바른컨설팅 로고" fill className="object-cover scale-[1.15] group-hover:scale-[1.25] transition-transform duration-500" />
+            <video
+              src="/avatars/azit-wink-motion.mp4"
+              poster="/avatars/azit-mascot.jpg"
+              autoPlay
+              loop
+              muted
+              playsInline
+              aria-label="아지트 공식 로고"
+              className="w-full h-full object-cover scale-[1.24] translate-y-[7%] group-hover:scale-[1.3] transition-transform duration-500 pointer-events-none"
+            />
           </div>
         </div>
         <div className="flex flex-col text-center mt-2">
-          <h1 className="text-xl font-black tracking-tighter leading-none">바른컨설팅</h1>
-          <span className="text-[10px] text-amber-300 font-bold uppercase tracking-widest mt-1">Management Platform</span>
+          <h1 className="text-xl font-black tracking-tighter leading-none">아지트</h1>
+          <span className="text-[10px] text-amber-300 font-bold uppercase tracking-widest mt-1">AZIT · AI 경영 플랫폼</span>
         </div>
-      </div>
+      </Link>
 
       {/* Navigation Section */}
       <nav className="flex-1 px-4 sidebar-scroll overflow-y-auto">
