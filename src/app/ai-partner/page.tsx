@@ -6,7 +6,10 @@ import { useSession } from 'next-auth/react';
 import DashboardLayout from '@/components/DashboardLayout';
 import AzitUnifiedSidebar from '@/components/AzitUnifiedSidebar';
 import AgentTeamsView from '@/components/ai-partner/AgentTeamsView';
-import LiveBrowserView from '@/components/ai-partner/LiveBrowserView';
+import LiveBrowserView, {
+  type LiveBrowserLaunchRequest,
+} from '@/components/ai-partner/LiveBrowserView';
+import { detectLiveBrowserChatIntent } from '@/lib/liveBrowserUrl';
 import toast from 'react-hot-toast';
 import {
   ArrowUp,
@@ -358,6 +361,9 @@ export default function AiPartnerPage() {
   const [isPcModalOpen, setIsPcModalOpen] = useState(false);
   const [deskStatus, setDeskStatus] = useState<BarunDeskStatus | null>(null);
   const [canManagePcToken, setCanManagePcToken] = useState(true);
+  const [browserPanelOpen, setBrowserPanelOpen] = useState(false);
+  const [browserRunning, setBrowserRunning] = useState(false);
+  const [browserLaunchReq, setBrowserLaunchReq] = useState<LiveBrowserLaunchRequest | null>(null);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [isMicListening, setIsMicListening] = useState(false);
@@ -464,13 +470,15 @@ export default function AiPartnerPage() {
       'goals',
       'library',
       'teams',
-      'browser',
       'sms',
       'applicants',
       'okchart',
     ];
-    if (view && validViews.includes(view as ActiveMuseNav)) {
-      if ((view !== 'teams' && view !== 'browser') || perms.isMaster) {
+    if (view === 'browser' && perms.isMaster) {
+      setActiveNav('main_chat');
+      setBrowserPanelOpen(true);
+    } else if (view && validViews.includes(view as ActiveMuseNav)) {
+      if (view !== 'teams' || perms.isMaster) {
         setActiveNav(view as ActiveMuseNav);
       }
     }
@@ -654,7 +662,6 @@ export default function AiPartnerPage() {
     stopMic();
     setPlusMenuOpen(false);
     setChatInput('');
-    setSendingChat(true);
 
     const useSideChatId = !forceMainChat && activeNav === 'side_chat' ? activeSideChatId : null;
     if (forceMainChat || (activeNav !== 'main_chat' && activeNav !== 'side_chat')) {
@@ -665,6 +672,24 @@ export default function AiPartnerPage() {
       !useSideChatId && targetTeamId && canDirectorHireTeam(targetTeamId, perms)
         ? AGENT_TEAM_MAP[targetTeamId]
         : null;
+
+    // Master-only: if the chat message asks to open/browse a live website, launch Live Browser right inside chat!
+    if (perms.isMaster && !activeDirectTeam) {
+      const browserIntent = detectLiveBrowserChatIntent(text);
+      if (browserIntent.trigger) {
+        setBrowserPanelOpen(true);
+        setBrowserLaunchReq({
+          id: Date.now(),
+          url: browserIntent.url,
+          goal: browserIntent.goal,
+          autoRun: browserIntent.autoRun,
+        });
+        toast.success('대화창 안에서 라이브 브라우저를 바로 실행합니다!');
+        return;
+      }
+    }
+
+    setSendingChat(true);
 
     const tempId = `temp_${Date.now()}`;
     const optimisticMsg: PartnerChatMessage = {
@@ -1295,8 +1320,6 @@ export default function AiPartnerPage() {
       ? '라이브러리'
       : activeNav === 'teams'
       ? '아지트 발전 팀 (마스터)'
-      : activeNav === 'browser'
-      ? '라이브 브라우저 (마스터)'
       : activeNav === 'sms'
       ? '문자 결재함'
       : activeNav === 'applicants'
@@ -1538,6 +1561,32 @@ export default function AiPartnerPage() {
             </div>
           ) : activeNav === 'main_chat' || activeNav === 'side_chat' ? (
             <div className="flex-1 flex flex-col min-h-0">
+              {/* Inline Master-only Live Browser Drawer directly inside Azit Chat */}
+              {perms.isMaster && (browserPanelOpen || browserRunning) && (
+                <div
+                  className={
+                    browserPanelOpen
+                      ? `border-b overflow-y-auto custom-scrollbar max-h-[68dvh] shrink-0 ${
+                          isDark ? 'bg-[#0D1014] border-white/10' : 'bg-slate-50/90 border-slate-200'
+                        }`
+                      : 'hidden'
+                  }
+                >
+                  <div className="max-w-4xl mx-auto px-3 sm:px-5 pt-3 pb-1">
+                    <LiveBrowserView
+                      isDark={isDark}
+                      partnerName={character.name}
+                      inChat
+                      launchRequest={browserLaunchReq}
+                      onCollapse={() => setBrowserPanelOpen(false)}
+                      onRunningChange={(r) => setBrowserRunning(r)}
+                      onStoreUpdated={(nextStore) => setStore(nextStore)}
+                      onJumpToMainChat={() => setBrowserPanelOpen(false)}
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Centered Muse Chat Stream */}
               <div className="flex-1 overflow-y-auto custom-scrollbar">
                 <div className="max-w-[760px] mx-auto w-full px-4 sm:px-6 py-6 space-y-5">
@@ -1878,14 +1927,39 @@ export default function AiPartnerPage() {
 
                       <button
                         type="button"
-                        onClick={() => setActiveNav('browser')}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 border transition-all ${
-                          isDark
+                        onClick={() => {
+                          if (browserPanelOpen) {
+                            setBrowserPanelOpen(false);
+                          } else {
+                            setBrowserPanelOpen(true);
+                            if (!browserRunning) {
+                              setBrowserLaunchReq({
+                                id: Date.now(),
+                                url: 'https://www.naver.com',
+                                goal: '',
+                                autoRun: false,
+                              });
+                            }
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 border transition-all inline-flex items-center gap-1 ${
+                          browserRunning
+                            ? isDark
+                              ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200'
+                              : 'bg-emerald-100 border-emerald-400 text-emerald-800'
+                            : isDark
                             ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
                             : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
                         }`}
                       >
-                        🌐 라이브 브라우저
+                        {browserRunning && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        )}
+                        {browserPanelOpen
+                          ? '🌐 브라우저 접기'
+                          : browserRunning
+                          ? '브라우저 켜짐 · 화면 열기'
+                          : '🌐 라이브 브라우저'}
                       </button>
                     </div>
                   )}
@@ -1934,6 +2008,27 @@ export default function AiPartnerPage() {
                         />
                         한의원 PC 오케이차트 원격 수집
                       </button>
+                      {perms.isMaster && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlusMenuOpen(false);
+                            setBrowserPanelOpen(true);
+                            if (!browserRunning) {
+                              setBrowserLaunchReq({
+                                id: Date.now(),
+                                url: 'https://www.naver.com',
+                                goal: '',
+                                autoRun: false,
+                              });
+                            }
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 ${railHover}`}
+                        >
+                          <Sparkles size={14} className="text-emerald-500" />
+                          대화창에서 라이브 브라우저 열기
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={handleRescan}
@@ -2089,20 +2184,6 @@ export default function AiPartnerPage() {
                     setActiveNav('main_chat');
                   }}
                   onNavigate={(path) => router.push(path)}
-                />
-              </div>
-            </div>
-          ) : activeNav === 'browser' && perms.isMaster ? (
-            <div className="flex-1 overflow-y-auto custom-scrollbar">
-              <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
-                <LiveBrowserView
-                  isDark={isDark}
-                  partnerName={character.name}
-                  onStoreUpdated={(nextStore) => setStore(nextStore)}
-                  onJumpToMainChat={() => {
-                    setTargetTeamId(null);
-                    setActiveNav('main_chat');
-                  }}
                 />
               </div>
             </div>

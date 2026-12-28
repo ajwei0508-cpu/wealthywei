@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
 import {
@@ -8,6 +8,7 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
   ExternalLink,
   Globe,
   Hand,
@@ -24,11 +25,22 @@ import {
 import { resolveClinicMenuPermissions } from '@/lib/menuPermissions';
 import type { AiPartnerStoreData } from '@/types/aiPartner';
 
+export interface LiveBrowserLaunchRequest {
+  id: number;
+  url: string;
+  goal: string;
+  autoRun?: boolean;
+}
+
 interface LiveBrowserViewProps {
   isDark: boolean;
   partnerName: string;
   onStoreUpdated: (nextStore: AiPartnerStoreData) => void;
   onJumpToMainChat: () => void;
+  inChat?: boolean;
+  launchRequest?: LiveBrowserLaunchRequest | null;
+  onCollapse?: () => void;
+  onRunningChange?: (running: boolean) => void;
 }
 
 interface StepLogEntry {
@@ -51,6 +63,10 @@ export default function LiveBrowserView({
   partnerName,
   onStoreUpdated,
   onJumpToMainChat,
+  inChat = false,
+  launchRequest = null,
+  onCollapse,
+  onRunningChange,
 }: LiveBrowserViewProps) {
   const { data: session } = useSession();
 
@@ -90,6 +106,11 @@ export default function LiveBrowserView({
   const [finalSummary, setFinalSummary] = useState<string | null>(null);
   const [savingReport, setSavingReport] = useState(false);
   const stopFlagRef = useRef(false);
+  const lastLaunchIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    onRunningChange?.(running);
+  }, [running, onRunningChange]);
 
   const cardBg = isDark
     ? 'bg-[#171A1F] border-white/10 text-slate-100'
@@ -217,16 +238,23 @@ export default function LiveBrowserView({
     handleManualAction({ manualAction: 'click', x, y });
   };
 
-  const runAgentLoop = async (resumeFromExisting = false) => {
-    const goal = goalInput.trim();
+  const runAgentLoop = async (
+    resumeFromExisting = false,
+    overrideGoal?: string,
+    overrideUrl?: string
+  ) => {
+    const goal = (overrideGoal !== undefined ? overrideGoal : goalInput).trim();
     if (!goal) {
       toast.error('AI가 브라우저에서 수행할 지시를 입력해 주세요.');
       return;
     }
 
+    const startUrl = (overrideUrl || addressInput || 'https://www.naver.com').trim();
     if (!running) {
-      const ok = await handleStartBrowser(addressInput);
+      const ok = await handleStartBrowser(startUrl);
       if (!ok) return;
+    } else if (overrideUrl && overrideUrl !== currentUrl) {
+      await handleNavigate(overrideUrl);
     }
 
     stopFlagRef.current = false;
@@ -240,7 +268,7 @@ export default function LiveBrowserView({
     const history: string[] = resumeFromExisting
       ? stepLogs.map((l) => `${l.step}단계(${l.action}): ${l.thought}`)
       : [];
-    let activeUrl = currentUrl;
+    let activeUrl = overrideUrl || currentUrl;
     const startStep = resumeFromExisting ? stepLogs.length + 1 : 1;
     const maxSteps = Math.min(10, startStep + 7);
 
@@ -295,8 +323,19 @@ export default function LiveBrowserView({
         }
 
         if (decision.action === 'done') {
-          setFinalSummary(decision.summary || decision.thought || '조사를 완료했습니다.');
+          const doneText = decision.summary || decision.thought || '조사를 완료했습니다.';
+          setFinalSummary(doneText);
           toast.success('AI 브라우저 작업이 완료되었습니다!');
+          if (inChat) {
+            try {
+              const saved = await callBrowserApi({
+                action: 'save_report',
+                goal,
+                summary: doneText,
+              });
+              if (saved.store) onStoreUpdated(saved.store);
+            } catch {}
+          }
           break;
         }
       }
@@ -311,6 +350,27 @@ export default function LiveBrowserView({
       setAgentRunning(false);
     }
   };
+
+  // Auto-launch or run when triggered directly from the Azit chat screen
+  useEffect(() => {
+    if (!launchRequest || launchRequest.id === lastLaunchIdRef.current) return;
+    lastLaunchIdRef.current = launchRequest.id;
+    const reqUrl = launchRequest.url || 'https://www.naver.com';
+    const reqGoal = launchRequest.goal || '';
+    setAddressInput(reqUrl);
+    if (reqGoal) setGoalInput(reqGoal);
+
+    (async () => {
+      if (launchRequest.autoRun && reqGoal) {
+        await runAgentLoop(false, reqGoal, reqUrl);
+      } else if (!running) {
+        await handleStartBrowser(reqUrl);
+      } else {
+        await handleNavigate(reqUrl);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchRequest?.id]);
 
   const handleSaveReportToChat = async () => {
     if (!finalSummary) return;
@@ -388,6 +448,20 @@ export default function LiveBrowserView({
                   종료 (요금 정지)
                 </button>
               </>
+            )}
+            {inChat && onCollapse && (
+              <button
+                type="button"
+                onClick={onCollapse}
+                className={`px-3 py-2 rounded-2xl border text-xs font-bold inline-flex items-center gap-1 ${
+                  isDark
+                    ? 'border-white/15 text-slate-200 hover:bg-white/10'
+                    : 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+                title="브라우저는 켠 채로 대화창으로 접기"
+              >
+                <ChevronDown size={13} /> 접기
+              </button>
             )}
           </div>
         </div>

@@ -120,52 +120,70 @@ function getVercelSandboxCredentials() {
 async function ensureSandboxBrowserInstalled(sandbox: Sandbox): Promise<string> {
   const check = await sandbox.runCommand("bash", [
     "-c",
-    "command -v chromium || command -v chromium-browser || command -v google-chrome || command -v firefox || true",
+    "command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser || command -v firefox || true",
   ]);
   const found = (await check.stdout()).trim().split(/\r?\n/)[0]?.trim();
   if (found) return found;
 
-  // Install Chromium + Korean font once (persisted in snapshot for fast future resumes)
-  await sandbox.runCommand({
-    cmd: "apt-get",
-    args: ["update"],
-    sudo: true,
-  });
-  await sandbox.runCommand({
-    cmd: "apt-get",
+  // Ubuntu 26.04: install official Google Chrome .deb + Korean Noto CJK fonts (persisted in snapshot)
+  const install = await sandbox.runCommand({
+    cmd: "bash",
     args: [
-      "install",
-      "-y",
-      "--no-install-recommends",
-      "chromium",
-      "fonts-noto-cjk",
+      "-c",
+      [
+        "set -e",
+        "export DEBIAN_FRONTEND=noninteractive",
+        "apt-get update -qq",
+        "apt-get install -y -qq --no-install-recommends curl ca-certificates fonts-noto-cjk",
+        "curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/chrome.deb",
+        "apt-get install -y -qq /tmp/chrome.deb",
+        "rm -f /tmp/chrome.deb",
+      ].join(" && "),
     ],
     sudo: true,
   });
+  if (install.exitCode !== 0) {
+    const errOut = await install.stderr();
+    throw new Error(`클라우드 크롬 설치 실패: ${errOut.slice(0, 180)}`);
+  }
 
   const recheck = await sandbox.runCommand("bash", [
     "-c",
-    "command -v chromium || command -v chromium-browser || command -v google-chrome || echo chromium",
+    "command -v google-chrome || command -v google-chrome-stable || echo google-chrome",
   ]);
-  return (await recheck.stdout()).trim().split(/\r?\n/)[0]?.trim() || "chromium";
+  return (await recheck.stdout()).trim().split(/\r?\n/)[0]?.trim() || "google-chrome";
+}
+
+function extractScreenRelayViewerUrl(stdout: string, stderr: string): string {
+  const combined = `${stdout}\n${stderr}`;
+  const match = combined.match(/https:\/\/[^\s"'<>]+#token=[^\s"'<>]+/);
+  if (match) return match[0].trim();
+  const lines = stdout
+    .trim()
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const last = lines[lines.length - 1] || "";
+  return last.startsWith("http") ? last : "";
 }
 
 async function launchBrowserInSandbox(sandbox: Sandbox, url: string) {
   const browserBin = await ensureSandboxBrowserInstalled(sandbox);
-  // Open URL cleanly in full desktop window without blocking
+  // Open URL cleanly in full desktop window without hanging open FDs
   const safeUrlArg = url.replace(/'/g, "'\\''");
   await sandbox.runCommand({
     cmd: "bash",
     args: [
       "-c",
-      `pkill -f "chromium|chrome|firefox" >/dev/null 2>&1 || true; sleep 0.4; screen-relay run -- ${browserBin} --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --start-maximized --window-size=1280,800 --lang=ko-KR '${safeUrlArg}' >/dev/null 2>&1 &`,
+      `pkill -f "chrome|chromium|firefox" >/dev/null 2>&1 || true; sleep 0.4; nohup screen-relay run -- ${browserBin} --no-sandbox --disable-dev-shm-usage --disable-gpu --no-first-run --no-default-browser-check --start-maximized --window-size=1280,720 --lang=ko-KR '${safeUrlArg}' </dev/null >/dev/null 2>&1 &`,
     ],
   });
-  await new Promise((r) => setTimeout(r, 1500));
+  await new Promise((r) => setTimeout(r, 2400));
 }
 
 async function startVercelSandboxDesktop(initialUrl: string): Promise<BrowserSessionStatus> {
   const creds = getVercelSandboxCredentials();
+  // Note: failoverRegions is Pro/Enterprise-only (returns 402 on Hobby plan) -> omit cleanly!
   const sandbox = await Sandbox.getOrCreate({
     ...creds,
     name: SANDBOX_NAME,
@@ -173,7 +191,6 @@ async function startVercelSandboxDesktop(initialUrl: string): Promise<BrowserSes
     ports: [8080],
     timeout: SANDBOX_TIMEOUT_MS,
     region: "icn1",
-    failoverRegions: ["hnd1", "sin1", "iad1"],
     persistent: true,
     keepLastSnapshots: { count: 1 },
     resume: true,
@@ -182,24 +199,24 @@ async function startVercelSandboxDesktop(initialUrl: string): Promise<BrowserSes
 
   const publicUrl = sandbox.domain(8080);
 
-  // Start or fetch active screen-relay desktop viewer link
+  // Start or cleanly restart screen-relay to obtain a valid fresh viewer link
   const up = await sandbox.runCommand({
     cmd: "screen-relay",
     args: ["up", "-d", "--public", publicUrl],
   });
 
-  let viewerUrl = (await up.stdout()).trim().split(/\r?\n/).pop()?.trim() || "";
+  let viewerUrl = extractScreenRelayViewerUrl(await up.stdout(), await up.stderr());
   if (up.exitCode !== 0 || !viewerUrl.startsWith("http")) {
-    // Try restarting screen-relay cleanly if a prior session left a stale PID
     await sandbox.runCommand({ cmd: "screen-relay", args: ["down"] }).catch(() => {});
     const retry = await sandbox.runCommand({
       cmd: "screen-relay",
       args: ["up", "-d", "--public", publicUrl],
     });
-    viewerUrl = (await retry.stdout()).trim().split(/\r?\n/).pop()?.trim() || "";
+    const retryOut = await retry.stdout();
+    const retryErr = await retry.stderr();
+    viewerUrl = extractScreenRelayViewerUrl(retryOut, retryErr);
     if (retry.exitCode !== 0 || !viewerUrl.startsWith("http")) {
-      const errOut = await retry.stderr();
-      throw new Error(`클라우드 가상 데스크톱 시작 실패: ${errOut.slice(0, 180)}`);
+      throw new Error(`클라우드 가상 데스크톱 시작 실패: ${(retryErr || retryOut).slice(0, 180)}`);
     }
   }
 
