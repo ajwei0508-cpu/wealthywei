@@ -1,4 +1,29 @@
-# 📌 Latest Cross-PC Handoff (2026-12-23) — Phase 0 긴급 보안·버그·법적 리스크 지혈 & 영구 재발 방지 시스템 구축 완료
+# 📌 Latest Cross-PC Handoff (2026-12-28) — 오케이차트 22개 항목 전용 구조 + 바른 AI 경영 파트너(`/ai-partner`) 완료
+
+- **작성일:** 2026-12-28
+- **완료 범위:**
+  1. **오케이차트(OKChart) 실제 추출 22개 항목 전용 스키마 & 비파괴 병합 (`src/lib/okchartSchema.ts`)**:
+     - 핵심(4): `이름`, `차트번호`, `휴대폰`, `최근내원` (`최근내원` 날짜 미인식 버그 + 부분 엑셀 업로드 시 기존 전화번호 공백 덮어쓰기 버그 수정)
+     - 경영·임상 활용(12): `나이`, `성별`, `생일`(출생연도 제거 `MM-DD`만), `등록일`(=`최근내원` 시 초진 자동 판별), `주소`(`시/구/동`만), `VIP`, `주치의`, `유입경로`, `직업`, `진행치료`, `예정치료`, `보험기호`(일반 분류로 변환)
+     - 민감정보 자동 폐기(6): `보험증번호`, `주민등록(앞자리)`(빈 나이 계산용 메모리 1회 사용 후 즉시 폐기), `피보험자`, `EMail`, `우편번호`, `URL`
+     - 반영 위치: `src/types/happycall.ts`, `src/lib/happycallStore.ts`(`patientProfiles` 비파괴 `chart_no` 병합), `src/lib/happycallServerParser.ts`, `src/app/api/happycall/agent-sync/route.ts`, `src/app/api/happycall/upload/route.ts`, `src/app/api/happycall/targets/route.ts`, `src/app/happycall/page.tsx`(VIP·초진·예정·진행·담당 원장 배지 + AI 멘트 반영 버튼), `src/lib/firstVisitEngine.ts`
+  2. **한의원 전용 뮤즈(Muse) — 바른 AI 경영 파트너 (`/ai-partner`)**:
+     - 신규 파일: `src/types/aiPartner.ts`, `src/lib/aiPartnerEngine.ts`, `src/app/api/ai-partner/route.ts`, `src/app/api/ai-partner/chat/route.ts`, `src/app/ai-partner/page.tsx`, `src/components/DashboardSidebar.tsx`(원장 전용 최상단 메뉴 추가)
+     - 6대 핵심 기능: ① 1분 6문항 원장님 성향 분석(4대 유형·말투·특성 점수) ② 4종 실시간 비식별 차트 스냅샷(해피콜/오케이차트 프로필/월별 매출/초진 분석/활성 직원) ③ 선제 문제 진단 ④ 미해결 문제 반복 지적(`mentionCount` 누적 + 차트 개선 시 자동 완료) ⑤ `진료`·`직원`·`원장경영` 맞춤 미션 ⑥ 빠른 대화/심층 자문 전환 및 미션 자동 등록이 되는 지속 협력 대화창
+- **검증 상태:**
+  - `test_okchart_22col.ts` 통과 (22개 항목 분류, PII 6개 완전 차단, 비파괴 병합, 초진/재진 자동 판별, 보험기호 변환)
+  - `test_ai_partner.ts` 통과 (성향 3종, 1일차 6건 감지, 2일차 반복 지적 `1회→2회` 및 미션 중복 방지, 3일차 3건 자동 완료)
+  - `npm run audit:security` 통과 (**66개 API 라우트, 치명 위반 0건**)
+  - `npx tsc --noEmit` 통과 (**0 errors**)
+  - `npm run build` 통과 (**정상 완료**)
+- **다른 PC에서 이어서 할 일:**
+  - `"1번 실행해줘"` 실행 → `/ai-partner` 접속 → **1분 원장님 성향 진단 시작** 클릭 및 첫 브리핑/대화 테스트
+  - 오케이차트 실제 22개 항목 엑셀을 `/happycall`에 업로드해 VIP·예정치료·진행치료 배지 및 `/ai-partner` 자동 연동 확인
+  - 향후 오케이차트 추가 추출 항목이 확보되면 `src/lib/okchartSchema.ts`의 `OKCHART_COLUMN_REGISTRY`에 등록
+
+---
+
+# 📌 Previous Cross-PC Handoff (2026-12-23) — Phase 0 긴급 보안·버그·법적 리스크 지혈 & 영구 재발 방지 시스템 구축 완료
 
 - **작성일:** 2026-12-23
 - **마스터 설계 문서:** `AZIT_2_0_MASTER_BLUEPRINT.md`

@@ -40,7 +40,15 @@ import {
   RevisitRecoveryReport,
   SmsSendLog,
   BarunDeskStatus,
+  StoredPatientProfile,
 } from '@/types/happycall';
+import {
+  detectOkchartPatientExport,
+  extractOkchartProfileFromRow,
+  mapOkchartHeaders,
+  mergeStoredPatientProfile,
+  parseFlexibleDateISO,
+} from '@/lib/okchartSchema';
 import { DEFAULT_TEMPLATES, CARRYOVER_TEMPLATES, replaceTemplate } from '@/lib/happycallTemplates';
 import { calcClientSmsBytes, buildChartMemoSnippet } from '@/lib/happycallSmsUtils';
 import HappyCallProBar from '@/components/happycall/HappyCallProBar';
@@ -208,11 +216,41 @@ export default function HappyCallDashboard() {
 
       if (headerRow === -1) throw new Error("환자명/이름 컬럼을 찾을 수 없습니다.");
 
-      const headers = jsonData[headerRow].map(h => String(h || '').replace(/\s+/g, ''));
-      const idxName = headers.findIndex(h => h.includes('이름') || h.includes('환자명') || h.includes('수진자명') || h.includes('성명') || h.includes('고객명'));
-      const idxChart = headers.findIndex(h => h.includes('차트') || h.includes('챠트') || h.includes('등록번호') || h.includes('고객번호') || h.includes('환자번호'));
-      const idxPhone = headers.findIndex(h => h.includes('연락처') || h.includes('휴대폰') || h.includes('전화번호') || h.includes('핸드폰'));
-      const idxVisit = headers.findIndex(h => h.includes('최근방문일') || h.includes('최종내원일') || h.includes('내원일') || h.includes('진료일') || h.includes('수진일') || h.includes('방문일') || h.includes('일자'));
+      const rawHeaderRow = jsonData[headerRow] || [];
+      const headers = rawHeaderRow.map(h => String(h || '').replace(/\s+/g, ''));
+      const okHeaderMap = mapOkchartHeaders(rawHeaderRow);
+      const isOkchart = detectOkchartPatientExport(rawHeaderRow);
+
+      const idxName =
+        okHeaderMap.colIndex.name !== undefined
+          ? okHeaderMap.colIndex.name
+          : headers.findIndex(h => h.includes('이름') || h.includes('환자명') || h.includes('수진자명') || h.includes('성명') || h.includes('고객명'));
+      const idxChart =
+        okHeaderMap.colIndex.chartNo !== undefined
+          ? okHeaderMap.colIndex.chartNo
+          : headers.findIndex(h => h.includes('차트') || h.includes('챠트') || h.includes('등록번호') || h.includes('고객번호') || h.includes('환자번호'));
+      const idxPhone =
+        okHeaderMap.colIndex.phone !== undefined
+          ? okHeaderMap.colIndex.phone
+          : headers.findIndex(h => h.includes('연락처') || h.includes('휴대폰') || h.includes('전화번호') || h.includes('핸드폰'));
+      const idxVisit =
+        okHeaderMap.colIndex.lastVisit !== undefined
+          ? okHeaderMap.colIndex.lastVisit
+          : headers.findIndex(
+              h =>
+                !h.includes('등록') &&
+                !h.includes('예약') &&
+                !h.includes('생일') &&
+                !h.includes('생년') &&
+                (h.includes('최근내원') ||
+                  h.includes('최종내원') ||
+                  h.includes('최근방문') ||
+                  h.includes('내원일') ||
+                  h.includes('진료일') ||
+                  h.includes('수진일') ||
+                  h.includes('방문일') ||
+                  h.includes('일자'))
+            );
 
       if (idxName === -1 || idxChart === -1) throw new Error("이름과 차트번호(또는 고객번호) 컬럼은 필수입니다.");
 
@@ -271,26 +309,50 @@ export default function HappyCallDashboard() {
       }
 
       const parsedPatients = [];
+      const profileMap = new Map<string, StoredPatientProfile>();
+      const detectedEmr = isOkchart ? '오케이차트 (OKChart)' : undefined;
 
       for (let i = headerRow + 1; i < jsonData.length; i++) {
         const row = jsonData[i];
         if (!row || !row[idxName] || !row[idxChart]) continue;
         
-        let visitDate = idxVisit !== -1 ? parseDateStr(row[idxVisit]) : null;
+        const chartNo = String(row[idxChart]).trim();
+        const visitDateRaw = idxVisit !== -1 ? row[idxVisit] : null;
+        let visitDate = parseFlexibleDateISO(visitDateRaw) || parseDateStr(visitDateRaw);
         if (!visitDate) visitDate = fallbackDateStr;
 
         parsedPatients.push({
-          name: String(row[idxName]),
-          chart_no: String(row[idxChart]),
-          phone: row[idxPhone] ? String(row[idxPhone]) : "",
+          name: String(row[idxName]).trim(),
+          chart_no: chartNo,
+          phone: idxPhone !== -1 && row[idxPhone] ? String(row[idxPhone]).trim() : "",
           last_visit_date: visitDate,
         });
+
+        // 개인정보보호법(PIPA) 준수: 브라우저에서 민감정보(주민등록 앞자리·보험증번호·피보험자·이메일·상세주소)를
+        // 아예 제외한 정제 프로필만 서버로 전송합니다.
+        if (okHeaderMap.hasEnrichedColumns) {
+          const profile = extractOkchartProfileFromRow(row, okHeaderMap, {
+            chartNo,
+            lastVisitISO: visitDate,
+            detectedEmr,
+          });
+          if (profile) {
+            profileMap.set(
+              chartNo,
+              mergeStoredPatientProfile(profileMap.get(chartNo), profile, {
+                incomingLastVisitISO: visitDate,
+              })
+            );
+          }
+        }
       }
+
+      const parsedProfiles = Array.from(profileMap.values());
 
       const res = await fetch('/api/happycall/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patientsData: parsedPatients })
+        body: JSON.stringify({ patientsData: parsedPatients, profiles: parsedProfiles })
       });
 
       if (!res.ok) {
@@ -299,7 +361,20 @@ export default function HappyCallDashboard() {
       }
       
       const resData = await res.json();
-      toast.success(`${resData.count}명의 환자 데이터가 업로드되었습니다.`, { id: "upload" });
+      const droppedCount = okHeaderMap.droppedPiiHeaders.length;
+      if (isOkchart) {
+        toast.success(
+          `오케이차트 감지 · 환자 ${resData.count}명 / 프로필 ${resData.profilesMerged || parsedProfiles.length}건 병합 (민감정보 ${droppedCount}개 항목 자동 제외)`,
+          { id: "upload", duration: 5000 }
+        );
+      } else if (resData.profilesMerged > 0) {
+        toast.success(
+          `${resData.count}명의 환자 데이터와 프로필 ${resData.profilesMerged}건이 반영되었습니다.`,
+          { id: "upload", duration: 4000 }
+        );
+      } else {
+        toast.success(`${resData.count}명의 환자 데이터가 업로드되었습니다.`, { id: "upload" });
+      }
       fetchTargets();
       
     } catch (err: any) {
@@ -1432,13 +1507,40 @@ export default function HappyCallDashboard() {
                                         📅 예약됨 ({patient.reserved_date})
                                       </span>
                                     )}
+                                    {patient.profile?.vip && (
+                                      <span className="text-[10px] font-black px-2 py-0.5 bg-amber-400/20 text-amber-200 border border-amber-300/40 rounded-full">
+                                        👑 {patient.profile.vip}
+                                      </span>
+                                    )}
+                                    {patient.profile?.is_first_visit_only && (
+                                      <span className="text-[10px] font-black px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 rounded-full">
+                                        🌱 초진
+                                      </span>
+                                    )}
                                   </div>
-                                  <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
-                                    최근 방문: {patient.last_visit_date}
+                                  <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-2 flex-wrap">
+                                    <span>최근 방문: {patient.last_visit_date}</span>
+                                    {patient.profile?.doctor && (
+                                      <span className="text-slate-300/90">· 담당: {patient.profile.doctor}</span>
+                                    )}
                                     {(patient as any).original_name_masked && (
                                       <span className="bg-emerald-900 text-[9px] px-1.5 py-0.5 rounded text-slate-400">보호됨</span>
                                     )}
                                   </p>
+                                  {(patient.profile?.planned_treatment || patient.profile?.active_treatment) && (
+                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                      {patient.profile?.planned_treatment && (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-200 border border-rose-400/30">
+                                          📌 예정: {patient.profile.planned_treatment}
+                                        </span>
+                                      )}
+                                      {patient.profile?.active_treatment && (
+                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-teal-500/15 text-teal-200 border border-teal-400/25">
+                                          🩺 진행: {patient.profile.active_treatment}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                                 <div className="flex flex-col items-end">
                                   <span className="text-xs font-black px-3 py-1 bg-white/5 border border-white/10 rounded-full text-slate-300">
@@ -1625,6 +1727,78 @@ export default function HappyCallDashboard() {
                 </div>
               )}
 
+              {/* OKChart Enriched Patient Profile Context Strip (PIPA-minimized) */}
+              {selectedPatient.profile && (
+                selectedPatient.profile.vip ||
+                selectedPatient.profile.doctor ||
+                selectedPatient.profile.planned_treatment ||
+                selectedPatient.profile.active_treatment ||
+                selectedPatient.profile.visit_route ||
+                selectedPatient.profile.district ||
+                selectedPatient.profile.gender ||
+                selectedPatient.profile.age ||
+                selectedPatient.profile.birthday_md ||
+                selectedPatient.profile.registered_date
+              ) && (
+                <div className="bg-emerald-950/60 border border-emerald-500/20 rounded-2xl p-3.5 shrink-0 flex flex-wrap items-center gap-2 text-[11px]">
+                  {selectedPatient.profile.vip && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/40 font-bold">
+                      👑 {selectedPatient.profile.vip}
+                    </span>
+                  )}
+                  {selectedPatient.profile.is_first_visit_only && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-bold">
+                      🌱 초진 환자
+                    </span>
+                  )}
+                  {selectedPatient.profile.doctor && (
+                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-slate-200">
+                      담당: <strong className="text-white">{selectedPatient.profile.doctor}</strong>
+                    </span>
+                  )}
+                  {(selectedPatient.profile.gender || selectedPatient.profile.age) && (
+                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-slate-200">
+                      {[selectedPatient.profile.gender, selectedPatient.profile.age ? `${selectedPatient.profile.age}세` : ''].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                  {selectedPatient.profile.insurance_type && (
+                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-slate-200">
+                      {selectedPatient.profile.insurance_type}
+                    </span>
+                  )}
+                  {selectedPatient.profile.visit_route && (
+                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-slate-200">
+                      유입: <strong className="text-white">{selectedPatient.profile.visit_route}</strong>
+                    </span>
+                  )}
+                  {selectedPatient.profile.district && (
+                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-slate-300">
+                      지역: {selectedPatient.profile.district}
+                    </span>
+                  )}
+                  {selectedPatient.profile.birthday_md && (
+                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-slate-300">
+                      생일: {selectedPatient.profile.birthday_md}
+                    </span>
+                  )}
+                  {selectedPatient.profile.registered_date && (
+                    <span className="px-2 py-0.5 rounded-lg bg-white/5 text-slate-300">
+                      등록일: {selectedPatient.profile.registered_date}
+                    </span>
+                  )}
+                  {selectedPatient.profile.active_treatment && (
+                    <span className="px-2 py-0.5 rounded-lg bg-teal-500/15 text-teal-200 border border-teal-400/25 font-semibold">
+                      🩺 진행치료: {selectedPatient.profile.active_treatment}
+                    </span>
+                  )}
+                  {selectedPatient.profile.planned_treatment && (
+                    <span className="px-2 py-0.5 rounded-lg bg-rose-500/15 text-rose-200 border border-rose-400/30 font-semibold">
+                      📌 예정치료: {selectedPatient.profile.planned_treatment}
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Left Column: Call Logging & History */}
               <div className="space-y-6">
@@ -1788,7 +1962,28 @@ export default function HappyCallDashboard() {
 
                   {/* Custom contextual input for AI refinement */}
                   <div className="space-y-2 pt-2 border-t border-white/5">
-                    <label className="text-xs font-bold text-slate-400 block">환자 상황에 맞춰 대본 수정하기 (AI 리라이팅)</label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-slate-400 block">환자 상황에 맞춰 대본 수정하기 (AI 리라이팅)</label>
+                      {(selectedPatient.profile?.active_treatment || selectedPatient.profile?.planned_treatment) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const parts: string[] = [];
+                            if (selectedPatient.profile?.active_treatment) {
+                              parts.push(`진행치료: ${selectedPatient.profile.active_treatment}`);
+                            }
+                            if (selectedPatient.profile?.planned_treatment) {
+                              parts.push(`예정치료: ${selectedPatient.profile.planned_treatment}`);
+                            }
+                            setAiCustomContext(parts.join(', '));
+                          }}
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-teal-500/15 text-teal-200 border border-teal-400/30 hover:bg-teal-500/25 transition-colors whitespace-nowrap"
+                          title="성함·연락처 등 개인정보는 제외하고 치료 내용만 멘트 요청에 반영합니다."
+                        >
+                          + 진행/예정치료 반영
+                        </button>
+                      )}
+                    </div>
                     <div className="flex gap-2">
                       <input
                         type="text"

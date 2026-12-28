@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getActiveReservationsCount,
+  mergePatientProfilesIntoStore,
   readClinicHappyCallStore,
   StoredReservationEntry,
   verifyBarunDeskToken,
@@ -259,6 +260,7 @@ async function handleExcelSync(
   let patientsUpserted = 0;
   let visitsInserted = 0;
   let totalRows = 0;
+  let profilesMerged = 0;
 
   if (parsed.mode === "reservations") {
     const nextEntries = mergeFutureReservations(
@@ -280,6 +282,9 @@ async function handleExcelSync(
     patientsUpserted = result.patientsUpserted;
     visitsInserted = result.visitsInserted;
     totalRows = parsed.patients.length;
+    if (parsed.profiles && parsed.profiles.length > 0) {
+      profilesMerged = mergePatientProfilesIntoStore(store, parsed.profiles);
+    }
   }
 
   const logEntry: SyncLogEntry = {
@@ -292,6 +297,8 @@ async function handleExcelSync(
     patients_upserted: patientsUpserted,
     visits_inserted: visitsInserted,
     source: sourceLabel,
+    profiles_merged: profilesMerged,
+    dropped_pii_columns: parsed.droppedPiiColumns,
   };
 
   store.sync.lastSyncAt = nowIso;
@@ -310,6 +317,9 @@ async function handleExcelSync(
     totalRows,
     patientsUpserted,
     visitsInserted,
+    profilesMerged,
+    droppedPiiColumns: parsed.droppedPiiColumns,
+    unknownColumns: parsed.unknownColumns,
     activeReservationsCount: getActiveReservationsCount(store),
     syncedAt: nowIso,
   });

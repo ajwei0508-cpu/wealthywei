@@ -321,6 +321,16 @@ export default function DashboardSidebar() {
           
           {userRole !== 'staff' && (
             <NavItem 
+              icon={Sparkles} 
+              label="바른 AI 파트너" 
+              isActive={pathname.startsWith("/ai-partner")}
+              onClick={() => router.push("/ai-partner")}
+              hasNew={true}
+            />
+          )}
+
+          {userRole !== 'staff' && (
+            <NavItem 
               icon={CreditCard} 
               label="개인카드 통합분류" 
               isActive={pathname.startsWith("/cards")}

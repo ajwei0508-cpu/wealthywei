@@ -1,3 +1,23 @@
+export interface StoredPatientProfile {
+  chart_no: string;
+  gender?: '남' | '여' | '';
+  age?: string;
+  birthday_md?: string;          // MM-DD only (no birth year)
+  registered_date?: string;      // YYYY-MM-DD
+  district?: string;             // 시/구/동 only (no detailed address)
+  vip?: string;
+  doctor?: string;
+  visit_route?: string;
+  occupation?: string;
+  active_treatment?: string;     // 진행치료
+  planned_treatment?: string;    // 예정치료
+  insurance_type?: string;       // Generalized from 보험기호
+  is_first_visit_only?: boolean; // registered_date === last_visit_date
+  source_emr?: string;
+  updated_at: string;
+  extra?: Record<string, string>; // Future extensible OKChart columns
+}
+
 export interface Patient {
   id: string;
   user_email: string;
@@ -20,6 +40,7 @@ export interface Patient {
   is_unassigned?: boolean;
   is_reserved?: boolean;
   reserved_date?: string | null;
+  profile?: StoredPatientProfile;
 }
 
 export interface CallLog {
@@ -107,6 +128,8 @@ export interface SyncLogEntry {
   patients_upserted: number;
   visits_inserted: number;
   source: string;
+  profiles_merged?: number;
+  dropped_pii_columns?: string[];
 }
 
 export interface BarunDeskStatus {

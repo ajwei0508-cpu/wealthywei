@@ -4,8 +4,13 @@ import {
   BarunDeskStatus,
   SmsConfigPublic,
   SmsSendLog,
+  StoredPatientProfile,
   SyncLogEntry,
 } from "@/types/happycall";
+import {
+  mergeStoredPatientProfile,
+  sanitizeStoredPatientProfile,
+} from "@/lib/okchartSchema";
 
 export const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -112,6 +117,7 @@ export interface ClinicHappyCallStoreData {
     updatedAt: string | null;
     entries: StoredReservationEntry[];
   };
+  patientProfiles?: Record<string, StoredPatientProfile>;
   smsLogs: SmsSendLog[];
 }
 
@@ -145,6 +151,7 @@ function defaultStoreData(clinicEmail: string): ClinicHappyCallStoreData {
       updatedAt: null,
       entries: [],
     },
+    patientProfiles: {},
     smsLogs: [],
   };
 }
@@ -180,6 +187,12 @@ export async function readClinicHappyCallStore(
       sms: { ...base.sms, ...(parsed.sms || {}) },
       sync: { ...base.sync, ...(parsed.sync || {}) },
       reservations: { ...base.reservations, ...(parsed.reservations || {}) },
+      patientProfiles:
+        parsed.patientProfiles &&
+        typeof parsed.patientProfiles === "object" &&
+        !Array.isArray(parsed.patientProfiles)
+          ? parsed.patientProfiles
+          : {},
       smsLogs: Array.isArray(parsed.smsLogs) ? parsed.smsLogs : [],
     };
   } catch {
@@ -192,9 +205,18 @@ export async function writeClinicHappyCallStore(
 ): Promise<void> {
   await ensureHappycallPrivateBucket();
   const filePath = clinicStorePath(store.clinicEmail);
-  // Keep latest 500 SMS logs & 30 sync logs to keep JSON fast
+  // Keep latest 500 SMS logs, 30 sync logs, and at most 15,000 patient profiles to keep JSON fast
+  let profilesMap = store.patientProfiles || {};
+  const profileKeys = Object.keys(profilesMap);
+  if (profileKeys.length > 15000) {
+    const sorted = Object.entries(profilesMap).sort((a, b) =>
+      String(b[1]?.updated_at || "").localeCompare(String(a[1]?.updated_at || ""))
+    );
+    profilesMap = Object.fromEntries(sorted.slice(0, 15000));
+  }
   const trimmed: ClinicHappyCallStoreData = {
     ...store,
+    patientProfiles: profilesMap,
     smsLogs: (store.smsLogs || []).slice(0, 500),
     sync: {
       ...store.sync,
@@ -401,6 +423,29 @@ export async function verifyBarunDeskToken(rawToken: string): Promise<{
   } catch {
     return { ok: false };
   }
+}
+
+export function mergePatientProfilesIntoStore(
+  store: ClinicHappyCallStoreData,
+  incomingProfiles: StoredPatientProfile[]
+): number {
+  if (!Array.isArray(incomingProfiles) || incomingProfiles.length === 0) {
+    return 0;
+  }
+  if (!store.patientProfiles || typeof store.patientProfiles !== "object") {
+    store.patientProfiles = {};
+  }
+  let mergedCount = 0;
+  for (const raw of incomingProfiles) {
+    const clean = sanitizeStoredPatientProfile(raw);
+    if (!clean || !clean.chart_no) continue;
+    store.patientProfiles[clean.chart_no] = mergeStoredPatientProfile(
+      store.patientProfiles[clean.chart_no],
+      clean
+    );
+    mergedCount += 1;
+  }
+  return mergedCount;
 }
 
 export function getActiveReservationsCount(store: ClinicHappyCallStoreData): number {

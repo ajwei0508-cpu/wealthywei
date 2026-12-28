@@ -1,5 +1,13 @@
 import * as XLSX from "xlsx";
 import { supabaseAdmin, StoredReservationEntry } from "@/lib/happycallStore";
+import {
+  detectOkchartPatientExport,
+  extractOkchartProfileFromRow,
+  mapOkchartHeaders,
+  mergeStoredPatientProfile,
+  parseFlexibleDateISO,
+} from "@/lib/okchartSchema";
+import type { StoredPatientProfile } from "@/types/happycall";
 
 export interface ParsedHappyCallPatient {
   name: string;
@@ -14,6 +22,9 @@ export interface ServerExcelParseResult {
   fallbackDate: string;
   patients: ParsedHappyCallPatient[];
   reservations: StoredReservationEntry[];
+  profiles: StoredPatientProfile[];
+  droppedPiiColumns: string[];
+  unknownColumns: string[];
 }
 
 function normalizeHeader(h: any): string {
@@ -73,10 +84,13 @@ function extractFallbackDateFromFileName(fileName: string): string {
   return kstToday;
 }
 
-function detectEmrFromHeadersAndName(fileName: string, headers: string[]): string {
-  const joined = `${fileName} ${headers.join(" ")}`.toLowerCase();
+function detectEmrFromHeadersAndName(fileName: string, rawHeaders: any[]): string {
+  if (detectOkchartPatientExport(rawHeaders)) {
+    return "오케이차트 (OKChart)";
+  }
+  const joined = `${fileName} ${rawHeaders.map(normalizeHeader).join(" ")}`.toLowerCase();
   if (joined.includes("okchart") || joined.includes("오케이") || joined.includes("ok차트")) {
-    return "오케이차트";
+    return "오케이차트 (OKChart)";
   }
   if (joined.includes("hanisarang") || joined.includes("한의사랑") || joined.includes("수진자")) {
     return "한의사랑";
@@ -181,47 +195,66 @@ export function parseExcelBufferForHappycall(
     throw new Error("엑셀에서 환자명/성명/예약자 헤더 행을 찾을 수 없습니다.");
   }
 
-  const headers = (jsonData[headerRow] || []).map(normalizeHeader);
-  const detectedEmr = detectEmrFromHeadersAndName(fileName, headers);
+  const rawHeaders = jsonData[headerRow] || [];
+  const headers = rawHeaders.map(normalizeHeader);
+  const detectedEmr = detectEmrFromHeadersAndName(fileName, rawHeaders);
+  const okHeaderMap = mapOkchartHeaders(rawHeaders);
 
-  const idxName = headers.findIndex(
-    (h) =>
-      h.includes("이름") ||
-      h.includes("환자명") ||
-      h.includes("수진자명") ||
-      h.includes("성명") ||
-      h.includes("고객명") ||
-      h.includes("예약자")
-  );
-  const idxChart = headers.findIndex(
-    (h) =>
-      h.includes("차트") ||
-      h.includes("챠트") ||
-      h.includes("등록번호") ||
-      h.includes("고객번호") ||
-      h.includes("환자번호")
-  );
-  const idxPhone = headers.findIndex(
-    (h) =>
-      h.includes("연락처") ||
-      h.includes("휴대폰") ||
-      h.includes("전화번호") ||
-      h.includes("핸드폰") ||
-      h.includes("전화")
-  );
+  const idxName =
+    okHeaderMap.colIndex.name !== undefined
+      ? okHeaderMap.colIndex.name
+      : headers.findIndex(
+          (h) =>
+            h.includes("이름") ||
+            h.includes("환자명") ||
+            h.includes("수진자명") ||
+            h.includes("성명") ||
+            h.includes("고객명") ||
+            h.includes("예약자")
+        );
+  const idxChart =
+    okHeaderMap.colIndex.chartNo !== undefined
+      ? okHeaderMap.colIndex.chartNo
+      : headers.findIndex(
+          (h) =>
+            h.includes("차트") ||
+            h.includes("챠트") ||
+            h.includes("등록번호") ||
+            h.includes("고객번호") ||
+            h.includes("환자번호")
+        );
+  const idxPhone =
+    okHeaderMap.colIndex.phone !== undefined
+      ? okHeaderMap.colIndex.phone
+      : headers.findIndex(
+          (h) =>
+            h.includes("연락처") ||
+            h.includes("휴대폰") ||
+            h.includes("전화번호") ||
+            h.includes("핸드폰") ||
+            h.includes("전화")
+        );
   const idxReserveDate = headers.findIndex(
     (h) => h.includes("예약일") || h.includes("예약날짜") || h.includes("예약일자")
   );
-  const idxVisit = headers.findIndex(
-    (h) =>
-      h.includes("최근방문일") ||
-      h.includes("최종내원일") ||
-      h.includes("내원일") ||
-      h.includes("진료일") ||
-      h.includes("수진일") ||
-      h.includes("방문일") ||
-      h.includes("일자")
-  );
+  const idxVisit =
+    okHeaderMap.colIndex.lastVisit !== undefined
+      ? okHeaderMap.colIndex.lastVisit
+      : headers.findIndex(
+          (h) =>
+            !h.includes("등록") &&
+            !h.includes("예약") &&
+            !h.includes("생일") &&
+            !h.includes("생년") &&
+            (h.includes("최근내원") ||
+              h.includes("최종내원") ||
+              h.includes("최근방문") ||
+              h.includes("내원일") ||
+              h.includes("진료일") ||
+              h.includes("수진일") ||
+              h.includes("방문일") ||
+              h.includes("일자"))
+        );
 
   const isReservationFile =
     lower.includes("예약") ||
@@ -256,6 +289,9 @@ export function parseExcelBufferForHappycall(
       fallbackDate,
       patients: [],
       reservations,
+      profiles: [],
+      droppedPiiColumns: okHeaderMap.droppedPiiHeaders,
+      unknownColumns: okHeaderMap.unknownHeaders,
     };
   }
 
@@ -264,18 +300,38 @@ export function parseExcelBufferForHappycall(
   }
 
   const patients: ParsedHappyCallPatient[] = [];
+  const profileMap = new Map<string, StoredPatientProfile>();
   for (let i = headerRow + 1; i < jsonData.length; i++) {
     const row = jsonData[i];
     if (!row || !row[idxName] || !row[idxChart]) continue;
 
-    const visitDate = (idxVisit !== -1 ? parseFlexibleDateStr(row[idxVisit]) : null) || fallbackDate;
+    const chartNo = String(row[idxChart]).trim();
+    const visitDateRaw = idxVisit !== -1 ? row[idxVisit] : null;
+    const visitDate =
+      parseFlexibleDateISO(visitDateRaw) || parseFlexibleDateStr(visitDateRaw) || fallbackDate;
 
     patients.push({
       name: String(row[idxName]).trim(),
-      chart_no: String(row[idxChart]).trim(),
+      chart_no: chartNo,
       phone: idxPhone !== -1 && row[idxPhone] ? String(row[idxPhone]).trim() : "",
       last_visit_date: visitDate,
     });
+
+    if (okHeaderMap.hasEnrichedColumns) {
+      const profile = extractOkchartProfileFromRow(row, okHeaderMap, {
+        chartNo,
+        lastVisitISO: visitDate,
+        detectedEmr,
+      });
+      if (profile) {
+        profileMap.set(
+          chartNo,
+          mergeStoredPatientProfile(profileMap.get(chartNo), profile, {
+            incomingLastVisitISO: visitDate,
+          })
+        );
+      }
+    }
   }
 
   return {
@@ -284,6 +340,9 @@ export function parseExcelBufferForHappycall(
     fallbackDate,
     patients,
     reservations: [],
+    profiles: Array.from(profileMap.values()),
+    droppedPiiColumns: okHeaderMap.droppedPiiHeaders,
+    unknownColumns: okHeaderMap.unknownHeaders,
   };
 }
 
@@ -315,9 +374,11 @@ export async function ingestHappyCallVisitsToSupabase(
   visitsInserted: number;
 }> {
   const userEmail = clinicEmail.toLowerCase().trim();
-  const existingPatientsData = await fetchAllByEmail("patients", userEmail, "id, chart_no");
-  const patientMap = new Map<string, string>();
-  existingPatientsData?.forEach((p) => patientMap.set(String(p.chart_no), p.id));
+  const existingPatientsData = await fetchAllByEmail("patients", userEmail, "id, chart_no, phone");
+  const patientMap = new Map<string, { id: string; phone: string }>();
+  existingPatientsData?.forEach((p) =>
+    patientMap.set(String(p.chart_no), { id: p.id, phone: String(p.phone || "") })
+  );
 
   const uniquePatientsMap = new Map<string, any>();
   const allVisitsToProcess: Array<{ chart_no: string; visit_date: string }> = [];
@@ -325,11 +386,13 @@ export async function ingestHappyCallVisitsToSupabase(
   for (const p of patientsData) {
     if (!p.chart_no || !p.name) continue;
     const chartNoStr = String(p.chart_no).trim();
+    const prev = uniquePatientsMap.get(chartNoStr);
+    const incomingPhone = String(p.phone || "").trim();
     uniquePatientsMap.set(chartNoStr, {
       user_email: userEmail,
       chart_no: chartNoStr,
       name: String(p.name).trim(),
-      phone: String(p.phone || "").trim(),
+      phone: incomingPhone || prev?.phone || "",
     });
 
     if (p.last_visit_date) {
@@ -344,8 +407,13 @@ export async function ingestHappyCallVisitsToSupabase(
   const patientsToUpdate: any[] = [];
 
   for (const p of uniquePatientsMap.values()) {
-    if (patientMap.has(p.chart_no)) {
-      patientsToUpdate.push({ id: patientMap.get(p.chart_no), ...p });
+    const existing = patientMap.get(p.chart_no);
+    if (existing) {
+      patientsToUpdate.push({
+        id: existing.id,
+        ...p,
+        phone: p.phone || existing.phone || "",
+      });
     } else {
       patientsToInsert.push(p);
     }
@@ -357,9 +425,11 @@ export async function ingestHappyCallVisitsToSupabase(
       const { data: newPatients, error } = await supabaseAdmin
         .from("patients")
         .insert(chunk)
-        .select("id, chart_no");
+        .select("id, chart_no, phone");
       if (error) throw error;
-      newPatients?.forEach((p) => patientMap.set(String(p.chart_no), p.id));
+      newPatients?.forEach((p) =>
+        patientMap.set(String(p.chart_no), { id: p.id, phone: String(p.phone || "") })
+      );
     }
   }
 
@@ -383,8 +453,9 @@ export async function ingestHappyCallVisitsToSupabase(
   const visitsToInsert: any[] = [];
 
   for (const v of allVisitsToProcess) {
-    const pId = patientMap.get(v.chart_no);
-    if (!pId) continue;
+    const existing = patientMap.get(v.chart_no);
+    if (!existing) continue;
+    const pId = existing.id;
     const key = `${pId}_${v.visit_date}`;
     if (!existingVisitSet.has(key) && !uniqueVisitsSet.has(key)) {
       uniqueVisitsSet.add(key);

@@ -1,5 +1,10 @@
 import * as XLSX from "xlsx";
 import {
+  detectOkchartPatientExport,
+  inferInsuranceFromCode,
+  parseAgeFromRrnPrefix,
+} from "@/lib/okchartSchema";
+import {
   SHEET_COLUMNS,
   type FirstVisitRow,
   type FirstVisitAnalytics,
@@ -641,9 +646,10 @@ export function normalizeReservation(
  */
 export function detectEmrTypeFromHeaders(rawHeaders: string[], isTemplate: boolean): string {
   if (isTemplate) return "바른 초진 표준시트";
+  if (detectOkchartPatientExport(rawHeaders)) return "오케이차트 (OKChart)";
   const joined = rawHeaders.map(normHeader).join("|");
   if (joined.includes("수진자명") && joined.includes("수진일")) return "한차트 (HanChart)";
-  if (joined.includes("진료일자") && (joined.includes("보험유형") || joined.includes("초재진"))) return "오케이차트 (OkChart)";
+  if (joined.includes("진료일자") && (joined.includes("보험유형") || joined.includes("초재진"))) return "오케이차트 (OKChart)";
   if (joined.includes("등록번호") && (joined.includes("자격") || joined.includes("내원일자"))) return "한의사랑 (Hanisarang)";
   if (joined.includes("병록번호") || joined.includes("만나이")) return "동의보감 (Donguibogam)";
   return "차트 자동감지 (범용 EMR)";
@@ -914,17 +920,17 @@ export function convertRawTableToEvents(
 
   const chartCols = pickCols("chartNo", ["차트번호", "챠트번호", "등록번호", "병록번호", "환자번호", "고객번호", "차트"]);
   const phoneCols = pickCols("phone", ["휴대폰", "휴대번호", "핸드폰", "모바일", "연락처", "전화번호"]);
-  const birthCols = pickCols("birthOrRrn", ["주민번호", "주민등록번호", "생년월일"]);
+  const birthCols = pickCols("birthOrRrn", ["주민번호", "주민등록번호", "주민등록앞자리", "생년월일", "생일"]);
 
   const dateCols = pickCols(
     "visitDate",
     ["진료일자", "수진일자", "수진일", "내원일자", "내원일", "최근내원일", "최근내원", "최종내원일", "최종내원", "진료일", "방문일자", "방문일", "접수일자", "접수일", "일자", "날짜"],
-    ["예약", "생년", "초진일", "최초", "재내원"]
+    ["예약", "생년", "생일", "초진일", "최초", "재내원", "등록"]
   );
   const nameCols = pickCols(
     "patientName",
     ["환자이름", "환자명", "수진자명", "수진자", "환자성명", "고객명", "성명", "이름"],
-    ["원장", "의사", "담당", "소개자", "보호자"]
+    ["원장", "의사", "담당", "소개자", "보호자", "주치의", "피보험"]
   );
   // 성별·나이는 명시적 헤더가 존재하면 AI 오매핑을 방지하기 위해 규칙 기반 정확 매칭을 최우선으로 결합
   const exactGenderCols = findCols(["성별", "남녀", "남여", "sex", "gender", "성별나이", "성별연령"]);
@@ -944,7 +950,8 @@ export function convertRawTableToEvents(
   );
   const insCols = pickCols(
     "insuranceType",
-    ["환자구분", "보험구분", "보험유형", "보험종별", "급여구분", "자격구분", "진료유형", "유형", "종별", "자격"]
+    ["환자구분", "보험구분", "보험유형", "보험종별", "보험기호", "급여구분", "자격구분", "진료유형", "유형", "종별", "자격"],
+    ["피보험", "증번호"]
   );
   const detailCols = pickCols(
     "treatmentDetail",
@@ -959,6 +966,8 @@ export function convertRawTableToEvents(
       "진단명",
       "증상",
       "내원목적",
+      "진행치료",
+      "예정치료",
       "치료내역",
       "치료내용",
       "처방내역",
@@ -982,7 +991,11 @@ export function convertRawTableToEvents(
     "예약일",
     "예약여부",
   ]);
-  const firstVisitCols = pickCols("firstVisitDate", ["초진일_1회", "1회", "초진일", "최초내원일"]);
+  const firstVisitCols = pickCols(
+    "firstVisitDate",
+    ["초진일_1회", "1회", "초진일", "최초내원일", "최초등록일", "등록일"],
+    ["등록번호", "주민등록"]
+  );
   const secondVisitCols = pickCols("secondVisitDate", ["재내원일_2회", "2회"]);
   const thirdVisitCols = pickCols("thirdVisitDate", ["재내원일_3회", "3회"]);
   const routeCols = pickCols("visitRoute", ["내원경로", "방문경로", "유입경로", "인지경로", "내원동기", "마케팅경로", "소개자"]);
@@ -1056,13 +1069,23 @@ export function convertRawTableToEvents(
 
     const aiRow = aiHint?.rowEnhancements?.[rowIdx];
 
-    // 초진/재초진/재진 구분
+    // 초진/재초진/재진 구분 (초재진 컬럼이 없고 등록일+최근내원이 있으면 자동 추론)
     const rawVisitType = visitTypeCols.length > 0 ? r[visitTypeCols[0]] : "";
-    const normalizedVType =
+    let normalizedVType =
       (aiRow?.visitType ? normalizeVisitType(aiRow.visitType) : "") ||
       normalizeVisitType(rawVisitType, aiHint?.valueNormalizations?.visitTypeMap);
 
-    // 진료 내역 조합 (여러 컬럼일 경우 의미 있는 값만 결합: 주소증 + 약침/추나/첩약 여부)
+    const rawFirstISO =
+      firstVisitCols.length > 0 ? parseAnyDateToISO(r[firstVisitCols[0]], refYear) : "";
+    if (!normalizedVType && rawFirstISO && rowDateISO) {
+      if (rawFirstISO === rowDateISO) {
+        normalizedVType = "초진";
+      } else if (rawFirstISO < rowDateISO) {
+        normalizedVType = "재진";
+      }
+    }
+
+    // 진료 내역 조합 (여러 컬럼일 경우 의미 있는 값만 결합: 주소증/진행치료 + 예정치료 + 약침/추나/첩약 여부)
     let treatmentDetail = "";
     if (aiRow?.treatmentDetail !== undefined && cleanStr(aiRow.treatmentDetail)) {
       treatmentDetail = cleanStr(aiRow.treatmentDetail);
@@ -1072,17 +1095,20 @@ export function convertRawTableToEvents(
 
       for (const cIdx of detailCols) {
         const hName = cleanStr(rawHeadersRow[cIdx]);
+        const hCompact = hName.replace(/\s+/g, "");
         const val = cleanStr(r[cIdx]);
         if (!val || val === "0" || val === "-" || val.toUpperCase() === "N" || val === "무" || val === "X") {
           continue;
         }
         // 컬럼 자체가 약침/추나/첩약/한약 체크/금액 컬럼인 경우
-        if (/^(약침|봉침|추나|첩약|첩건|한약|비급여)$/.test(hName.replace(/\s+/g, ""))) {
+        if (/^(약침|봉침|추나|첩약|첩건|한약|비급여)$/.test(hCompact)) {
           if (val === "O" || val === "Y" || val === "유" || /^\d[\d,]*$/.test(val)) {
-            modalityTags.push(hName.replace(/\s+/g, ""));
+            modalityTags.push(hCompact);
           } else {
-            modalityTags.push(`${hName.replace(/\s+/g, "")}:${val}`);
+            modalityTags.push(`${hCompact}:${val}`);
           }
+        } else if (hCompact.includes("예정치료")) {
+          modalityTags.push(`예정:${val}`);
         } else {
           symptomParts.push(val);
         }
@@ -1109,13 +1135,27 @@ export function convertRawTableToEvents(
         ageCols.length > 0 ? r[ageCols[0]] : "",
         birthCols.length > 0 ? r[birthCols[0]] : "",
         refYear
-      ) || inlineAge;
+      ) ||
+      (birthCols.length > 0 ? parseAgeFromRrnPrefix(r[birthCols[0]], refYear) : "") ||
+      inlineAge;
 
-    const insuranceVal =
+    let insuranceVal =
       (aiRow?.insuranceType ? normalizeInsuranceType(aiRow.insuranceType) : "") ||
       (insCols.length > 0
         ? normalizeInsuranceType(r[insCols[0]], aiHint?.valueNormalizations?.insuranceTypeMap)
         : "");
+    if (
+      insCols.length > 0 &&
+      (!insuranceVal || !["건보", "자보", "비급여", "산재"].includes(insuranceVal))
+    ) {
+      const inferred = inferInsuranceFromCode(r[insCols[0]]);
+      if (inferred === "자동차보험") insuranceVal = "자보";
+      else if (inferred === "일반") insuranceVal = "비급여";
+      else if (inferred === "산재") insuranceVal = "산재";
+      else if (inferred === "건강보험" || inferred === "의료급여") {
+        insuranceVal = "건보";
+      }
+    }
 
     const resvVal =
       (aiRow?.nextReservation ? normalizeReservation(aiRow.nextReservation) : "") ||
@@ -1123,9 +1163,7 @@ export function convertRawTableToEvents(
         ? normalizeReservation(r[resvCols[0]], aiHint?.valueNormalizations?.reservationMap)
         : "");
 
-    const firstISO =
-      (firstVisitCols.length > 0 ? parseAnyDateToISO(r[firstVisitCols[0]], refYear) : "") ||
-      rowDateISO;
+    const firstISO = rawFirstISO || rowDateISO;
     const secondISO =
       secondVisitCols.length > 0 ? parseAnyDateToISO(r[secondVisitCols[0]], refYear) : "";
     const thirdISO =

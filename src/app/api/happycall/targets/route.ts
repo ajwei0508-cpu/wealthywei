@@ -77,12 +77,14 @@ export async function GET(req: NextRequest) {
     // 3. Fetch call logs
     const callLogs = await fetchAll("call_logs", userEmail, { column: "call_date", opts: { ascending: false } });
 
-    // 3.5 Fetch active clinic reservations (for auto-excluding already booked patients)
+    // 3.5 Fetch active clinic reservations & PIPA-safe enriched patient profiles
     const reservedByChart = new Map<string, string>();
     const reservedByNamePhone4 = new Map<string, string>();
     const reservedByPhone = new Map<string, string>();
+    let patientProfilesMap: Record<string, any> = {};
     try {
       const clinicStore = await readClinicHappyCallStore(userEmail);
+      patientProfilesMap = clinicStore.patientProfiles || {};
       const kstTodayStr = getKstDateString();
       for (const r of clinicStore.reservations?.entries || []) {
         if (!r.reserved_date || r.reserved_date < kstTodayStr) continue;
@@ -157,6 +159,13 @@ export async function GET(req: NextRequest) {
           : undefined) ||
         null;
 
+      const rawProfile = patientProfilesMap[String(p.chart_no).trim()];
+      const resolvedProfile = rawProfile
+        ? rawProfile.registered_date && lastVisit > rawProfile.registered_date
+          ? { ...rawProfile, is_first_visit_only: false }
+          : rawProfile
+        : undefined;
+
       targets.push({
         ...p,
         name: p.name,
@@ -176,7 +185,8 @@ export async function GET(req: NextRequest) {
         carryover_reason: evalResult.carryoverReason,
         badge_label: evalResult.badgeLabel,
         latest_call: latestCall,
-        history: patientHistory
+        history: patientHistory,
+        profile: resolvedProfile
       });
     }
 
