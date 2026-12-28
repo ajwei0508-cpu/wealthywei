@@ -327,7 +327,7 @@ export type PartnerVoiceCategory = "아지트 공식";
 
 export type PartnerVoicePresetId = "azit_signature";
 
-export type PartnerVoiceEngine = "gemini_tts" | "browser_free";
+export type PartnerVoiceEngine = "gemini_tts";
 
 export type PartnerAvatarAuraColor =
   | "emerald"
@@ -340,6 +340,7 @@ export type PartnerAvatarAuraColor =
 export interface PartnerAvatarConfig {
   imageUrl?: string;
   videoUrl?: string;
+  listeningVideoUrl?: string;
   thinkingVideoUrl?: string;
   auraColor: PartnerAvatarAuraColor;
 }

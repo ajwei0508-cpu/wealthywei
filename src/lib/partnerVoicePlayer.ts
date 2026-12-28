@@ -1,15 +1,12 @@
 'use client';
 
-import {
-  cleanTextForSpeech,
-  getVoicePreset,
-} from "@/lib/partnerCharacterCatalog";
+import { cleanTextForSpeech } from "@/lib/partnerCharacterCatalog";
 import type { PartnerVoiceEngine, PartnerVoicePresetId } from "@/types/aiPartner";
 
 export interface SpeakPartnerOptions {
   text: string;
   voicePresetId: PartnerVoicePresetId;
-  engine: PartnerVoiceEngine;
+  engine?: PartnerVoiceEngine;
   onStart?: () => void;
   onLevel?: (level: number) => void;
   onEnd?: () => void;
@@ -58,90 +55,11 @@ function clearTimersAndAudio() {
     } catch {}
     activeAudioCtx = null;
   }
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {}
-  }
 }
 
 export function stopPartnerSpeech() {
   activeRunToken += 1;
   clearTimersAndAudio();
-}
-
-function pickKoreanBrowserVoice(gender: "female" | "male"): SpeechSynthesisVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
-  const koVoices = voices.filter((v) => v.lang?.toLowerCase().includes("ko"));
-  if (koVoices.length === 0) return null;
-
-  if (gender === "male") {
-    const maleHint = koVoices.find((v) =>
-      /(male|man|hyun|min|injoon|bong|jinho|nam|철수|민수|인준|성호)/i.test(v.name)
-    );
-    if (maleHint) return maleHint;
-  } else {
-    const femaleHint = koVoices.find((v) =>
-      /(female|woman|heami|sunhi|yuna|sora|jihye|seo|선희|유나|혜미|지혜|서연)/i.test(v.name)
-    );
-    if (femaleHint) return femaleHint;
-  }
-  return koVoices[0];
-}
-
-function speakViaBrowserFree(
-  safeText: string,
-  presetId: PartnerVoicePresetId,
-  token: number,
-  opts: SpeakPartnerOptions
-) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    opts.onLevel?.(0);
-    opts.onEnd?.();
-    return;
-  }
-  const preset = getVoicePreset(presetId);
-  const utter = new SpeechSynthesisUtterance(safeText);
-  utter.lang = "ko-KR";
-  utter.pitch = preset.browserPitch;
-  utter.rate = preset.browserRate;
-  const chosen = pickKoreanBrowserVoice(preset.browserGender);
-  if (chosen) utter.voice = chosen;
-
-  let step = 0;
-  utter.onstart = () => {
-    if (token !== activeRunToken) return;
-    opts.onStart?.();
-    activeSimTimer = window.setInterval(() => {
-      if (token !== activeRunToken) return;
-      step += 1;
-      const wave = 0.35 + Math.abs(Math.sin(step * 0.85)) * 0.55;
-      opts.onLevel?.(Math.min(1, wave));
-    }, 90);
-  };
-
-  utter.onend = () => {
-    if (token !== activeRunToken) return;
-    clearTimersAndAudio();
-    opts.onLevel?.(0);
-    opts.onEnd?.();
-  };
-
-  utter.onerror = () => {
-    if (token !== activeRunToken) return;
-    clearTimersAndAudio();
-    opts.onLevel?.(0);
-    opts.onEnd?.();
-  };
-
-  try {
-    window.speechSynthesis.speak(utter);
-  } catch {
-    clearTimersAndAudio();
-    opts.onLevel?.(0);
-    opts.onEnd?.();
-  }
 }
 
 export async function speakPartnerText(opts: SpeakPartnerOptions): Promise<void> {
@@ -156,12 +74,6 @@ export async function speakPartnerText(opts: SpeakPartnerOptions): Promise<void>
     return;
   }
 
-  if (opts.engine === "browser_free") {
-    speakViaBrowserFree(safeText, opts.voicePresetId, token, opts);
-    return;
-  }
-
-  // Try Gemini 3.8 Flash-Lite TTS server proxy first
   try {
     const controller = new AbortController();
     activeAbort = controller;
@@ -179,13 +91,14 @@ export async function speakPartnerText(opts: SpeakPartnerOptions): Promise<void>
 
     const ct = res.headers.get("content-type") || "";
     if (!res.ok || !ct.includes("audio/")) {
-      let notice = "AI 음성 연결이 잠시 어려워 무료 브라우저 목소리로 들려드립니다.";
+      let notice = "아지트 전용 목소리를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
       try {
         const json = await res.json();
         if (json?.error) notice = json.error;
       } catch {}
       opts.onFallbackNotice?.(notice);
-      speakViaBrowserFree(safeText, opts.voicePresetId, token, opts);
+      opts.onLevel?.(0);
+      opts.onEnd?.();
       return;
     }
 
@@ -198,11 +111,11 @@ export async function speakPartnerText(opts: SpeakPartnerOptions): Promise<void>
     audio.crossOrigin = "anonymous";
     activeAudio = audio;
 
-    // Attach Web Audio Analyser for real-time lip-sync level (0..1)
     let analyser: AnalyserNode | null = null;
     try {
       const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         const ctx = new AudioCtx();
         activeAudioCtx = ctx;
@@ -251,14 +164,17 @@ export async function speakPartnerText(opts: SpeakPartnerOptions): Promise<void>
     audio.onerror = () => {
       if (token !== activeRunToken) return;
       clearTimersAndAudio();
-      opts.onFallbackNotice?.("브라우저 무료 목소리로 전환해 들려드립니다.");
-      speakViaBrowserFree(safeText, opts.voicePresetId, token, opts);
+      opts.onFallbackNotice?.("아지트 음성 재생 중 오류가 발생했습니다.");
+      opts.onLevel?.(0);
+      opts.onEnd?.();
     };
 
     await audio.play();
   } catch (err: any) {
     if (token !== activeRunToken) return;
     if (err?.name === "AbortError") return;
-    speakViaBrowserFree(safeText, opts.voicePresetId, token, opts);
+    opts.onFallbackNotice?.("아지트 전용 목소리 연결이 잠시 지연되었습니다.");
+    opts.onLevel?.(0);
+    opts.onEnd?.();
   }
 }

@@ -25,10 +25,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          fallbackToBrowser: true,
-          error: "음성 요청이 잠시 많습니다. 브라우저 무료 음성으로 들려드릴게요.",
+          error: "음성 요청이 잠시 많습니다. 잠시 후 다시 시도해 주세요.",
         },
-        { status: 200 }
+        { status: 429, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
     prev.count += 1;
@@ -43,7 +42,7 @@ export async function POST(req: NextRequest) {
     if (!safeText) {
       return NextResponse.json(
         { ok: false, error: "읽을 문장이 비어 있습니다." },
-        { status: 400 }
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
 
@@ -53,10 +52,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          fallbackToBrowser: true,
-          error: "서버 AI 음성 키가 없어 브라우저 무료 목소리로 들려드립니다.",
+          error: "아지트 전용 목소리 재생을 위해 서버 AI 키 설정이 필요합니다.",
         },
-        { status: 200 }
+        { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
 
@@ -96,17 +94,16 @@ export async function POST(req: NextRequest) {
     );
 
     if (!resp.ok) {
-      // No retry loops on 401/402/403/429 or any error — immediately signal clean browser fallback
+      console.warn("[tts] Gemini TTS non-OK status:", resp.status);
       return NextResponse.json(
         {
           ok: false,
-          fallbackToBrowser: true,
           error:
             resp.status === 429 || resp.status === 402
-              ? "AI 음성 한도에 도달해 무료 브라우저 목소리로 전환합니다."
-              : "AI 음성 연결이 잠시 지연되어 무료 브라우저 목소리로 들려드립니다.",
+              ? "현재 아지트 AI 음성 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
+              : "아지트 전용 목소리 연결이 잠시 지연되었습니다. 잠시 후 다시 시도해 주세요.",
         },
-        { status: 200 }
+        { status: resp.status === 429 || resp.status === 402 ? 429 : 502, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
 
@@ -116,10 +113,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          fallbackToBrowser: true,
-          error: "음성 데이터를 받지 못해 브라우저 무료 목소리로 들려드립니다.",
+          error: "아지트 음성 데이터를 받지 못했습니다. 잠시 후 다시 시도해 주세요.",
         },
-        { status: 200 }
+        { status: 502, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
 
@@ -132,14 +128,13 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err) {
-    console.warn("POST /api/ai-partner/tts fallback:", err);
+    console.warn("POST /api/ai-partner/tts error:", err);
     return NextResponse.json(
       {
         ok: false,
-        fallbackToBrowser: true,
-        error: "브라우저 무료 목소리로 전환해 들려드립니다.",
+        error: "아지트 전용 목소리 연결 중 오류가 발생했습니다.",
       },
-      { status: 200 }
+      { status: 500, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 }

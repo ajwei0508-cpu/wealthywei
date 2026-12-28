@@ -16,9 +16,6 @@ export interface PartnerVoicePreset {
   sampleLine: string;
   geminiVoice: string;
   geminiStyle: string;
-  browserGender: "female" | "male";
-  browserPitch: number;
-  browserRate: number;
   promptPersonaGuide: string;
   recommendedName: string;
   recommendedAvatar: PartnerAvatarConfig;
@@ -28,6 +25,7 @@ export const AZIT_OFFICIAL_MASCOT = {
   name: "아지트",
   imageUrl: "/avatars/azit-mascot.jpg",
   videoUrl: "/avatars/azit-wink-motion.mp4",
+  listeningVideoUrl: "/avatars/azit-listening-motion.mp4",
   thinkingVideoUrl: "/avatars/azit-thinking-motion.mp4",
 } as const;
 
@@ -42,15 +40,13 @@ export const AZIT_SIGNATURE_VOICE: PartnerVoicePreset = {
   geminiVoice: "Zephyr",
   geminiStyle:
     "Warm, bright, clear, reassuring Korean AI companion mascot voice with gentle uplifting confidence, crisp modern Seoul cadence, friendly and trustworthy without being overly stiff or childish",
-  browserGender: "female",
-  browserPitch: 1.08,
-  browserRate: 1.03,
   promptPersonaGuide:
-    "따뜻하고 명쾌하며 원장님께 자신감을 불어넣는 한의원 전담 파트너 '아지트'로서, 친근하면서도 단정한 존댓말로 핵심 숫자와 바로 실행할 1가지를 깔끔하게 정리하세요.",
+    "따뜻하고 명쾌하며 원장님께 자신감을 불어넣는 한의원 전담 파트너로서, 설정된 캐릭터 이름으로 친근하면서도 단정한 존댓말로 핵심 숫자와 바로 실행할 1가지를 깔끔하게 정리하세요.",
   recommendedName: "아지트",
   recommendedAvatar: {
     imageUrl: AZIT_OFFICIAL_MASCOT.imageUrl,
     videoUrl: AZIT_OFFICIAL_MASCOT.videoUrl,
+    listeningVideoUrl: AZIT_OFFICIAL_MASCOT.listeningVideoUrl,
     thinkingVideoUrl: AZIT_OFFICIAL_MASCOT.thinkingVideoUrl,
     auraColor: "emerald",
   },
@@ -89,6 +85,7 @@ export const DEFAULT_PARTNER_CHARACTER: PartnerCharacterConfig = {
   avatar: {
     imageUrl: AZIT_OFFICIAL_MASCOT.imageUrl,
     videoUrl: AZIT_OFFICIAL_MASCOT.videoUrl,
+    listeningVideoUrl: AZIT_OFFICIAL_MASCOT.listeningVideoUrl,
     thinkingVideoUrl: AZIT_OFFICIAL_MASCOT.thinkingVideoUrl,
     auraColor: "emerald",
   },
@@ -101,20 +98,25 @@ export function getVoicePreset(_id?: string | null): PartnerVoicePreset {
 
 /**
  * 아지트 공식 단일 마스코트·전용 목소리 정규화
- * (기존 저장된 구 마스코트/구 이름도 모두 공식 '아지트' 마스코트와 전용 목소리로 자동 통일)
+ * - 마스코트 외형(3종 라이브 모션)과 전용 목소리는 공식 아지트로 통일
+ * - 이름은 원장님별로 원하는 이름을 자유롭게 설정 가능 (비어 있으면 기본 '아지트')
  */
 export function normalizeCharacterConfig(
   raw?: Partial<PartnerCharacterConfig> | null
 ): PartnerCharacterConfig {
-  const voiceEngine: PartnerVoiceEngine =
-    raw?.voiceEngine === "browser_free" ? "browser_free" : "gemini_tts";
+  const voiceEngine: PartnerVoiceEngine = "gemini_tts";
+  const cleanedName = String(raw?.name ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 16);
 
   const a = (raw?.avatar || {}) as Partial<PartnerAvatarConfig>;
   const auraColor: PartnerAvatarAuraColor =
     a.auraColor && VALID_AURA.has(a.auraColor) ? a.auraColor : "emerald";
 
   return {
-    name: AZIT_OFFICIAL_MASCOT.name,
+    name: cleanedName || AZIT_OFFICIAL_MASCOT.name,
     voicePresetId: "azit_signature",
     voiceEngine,
     autoSpeakInVoiceMode: raw?.autoSpeakInVoiceMode !== false,
@@ -122,6 +124,7 @@ export function normalizeCharacterConfig(
     avatar: {
       imageUrl: AZIT_OFFICIAL_MASCOT.imageUrl,
       videoUrl: AZIT_OFFICIAL_MASCOT.videoUrl,
+      listeningVideoUrl: AZIT_OFFICIAL_MASCOT.listeningVideoUrl,
       thinkingVideoUrl: AZIT_OFFICIAL_MASCOT.thinkingVideoUrl,
       auraColor,
     },
@@ -130,6 +133,25 @@ export function normalizeCharacterConfig(
         ? raw.updatedAt
         : new Date().toISOString(),
   };
+}
+
+/**
+ * 파트너 이름에 맞춘 자연스러운 한국어 주격 조사(이/가) 연결
+ */
+export function formatKoreanSubject(rawName?: string | null): string {
+  const name = (rawName || AZIT_OFFICIAL_MASCOT.name).trim() || AZIT_OFFICIAL_MASCOT.name;
+  const lastCode = name.charCodeAt(name.length - 1);
+  const isHangulSyllable = lastCode >= 0xac00 && lastCode <= 0xd7a3;
+  const hasBatchim = isHangulSyllable && (lastCode - 0xac00) % 28 !== 0;
+  return `${name}${hasBatchim ? "이" : "가"}`;
+}
+
+/**
+ * 설정된 파트너 이름으로 전용 목소리 미리듣기 문장 생성
+ */
+export function buildVoiceSampleLine(rawName?: string | null): string {
+  const name = (rawName || AZIT_OFFICIAL_MASCOT.name).trim() || AZIT_OFFICIAL_MASCOT.name;
+  return `안녕하세요 원장님! ${name}입니다. 오늘 우리 한의원에서 가장 먼저 챙길 핵심만 깔끔하게 정리해 두었어요!`;
 }
 
 /**

@@ -6,7 +6,9 @@ import toast from "react-hot-toast";
 import PartnerAvatar, { type PartnerAvatarState } from "@/components/ai-partner/PartnerAvatar";
 import {
   AVATAR_OPTIONS,
+  AZIT_OFFICIAL_MASCOT,
   AZIT_SIGNATURE_VOICE,
+  buildVoiceSampleLine,
 } from "@/lib/partnerCharacterCatalog";
 import { speakPartnerText, stopPartnerSpeech } from "@/lib/partnerVoicePlayer";
 import type { PartnerCharacterConfig } from "@/types/aiPartner";
@@ -34,7 +36,7 @@ export default function CharacterStudioModal({
     if (open) {
       setDraft({
         ...initialCharacter,
-        name: "아지트",
+        name: initialCharacter.name || AZIT_OFFICIAL_MASCOT.name,
         voicePresetId: "azit_signature",
         avatar: { ...initialCharacter.avatar },
       });
@@ -48,6 +50,8 @@ export default function CharacterStudioModal({
 
   if (!open) return null;
 
+  const displayName = draft.name.trim() || AZIT_OFFICIAL_MASCOT.name;
+
   const handleToggleSample = () => {
     if (isPlayingSample) {
       stopPartnerSpeech();
@@ -59,9 +63,9 @@ export default function CharacterStudioModal({
 
     setIsPlayingSample(true);
     speakPartnerText({
-      text: AZIT_SIGNATURE_VOICE.sampleLine,
+      text: buildVoiceSampleLine(displayName),
       voicePresetId: "azit_signature",
-      engine: draft.voiceEngine,
+      engine: "gemini_tts",
       onStart: () => setPreviewState("speaking"),
       onLevel: (lvl) => setAudioLevel(lvl),
       onEnd: () => {
@@ -69,7 +73,7 @@ export default function CharacterStudioModal({
         setPreviewState("idle");
         setAudioLevel(0);
       },
-      onFallbackNotice: (msg) => toast(msg, { icon: "🔊" }),
+      onFallbackNotice: (msg) => toast.error(msg),
     });
   };
 
@@ -79,8 +83,9 @@ export default function CharacterStudioModal({
       setSaving(true);
       await onSave({
         ...draft,
-        name: "아지트",
+        name: displayName.slice(0, 16),
         voicePresetId: "azit_signature",
+        voiceEngine: "gemini_tts",
         updatedAt: new Date().toISOString(),
       });
       onClose();
@@ -102,10 +107,10 @@ export default function CharacterStudioModal({
           <div>
             <h3 className="text-base sm:text-lg font-black flex items-center gap-2">
               <Sparkles size={18} className="text-amber-400" />
-              아지트 공식 마스코트 · 목소리 설정
+              마스코트 이름 · 목소리 설정
             </h3>
             <p className="text-[11px] text-emerald-100/65 mt-0.5">
-              아지트 전용 모션(윙크 · 생각 중)과 전용 목소리 설정을 미리 보고 바꿀 수 있습니다.
+              원장님만의 파트너 이름을 짓고, 전용 모션(윙크 · 듣는 중 · 생각 중)과 목소리를 설정할 수 있습니다.
             </p>
           </div>
           <button
@@ -134,7 +139,7 @@ export default function CharacterStudioModal({
             />
 
             <div>
-              <h4 className="text-xl font-black text-white">아지트</h4>
+              <h4 className="text-xl font-black text-white">{displayName}</h4>
               <p className="text-xs text-emerald-100/70 mt-0.5">
                 {AZIT_SIGNATURE_VOICE.tagline}
               </p>
@@ -145,8 +150,8 @@ export default function CharacterStudioModal({
               {(
                 [
                   { id: "idle", label: "기본 모션 (윙크)" },
+                  { id: "listening", label: "듣는 중 모션" },
                   { id: "thinking", label: "생각 중 모션" },
-                  { id: "listening", label: "듣는 중" },
                 ] as Array<{ id: PartnerAvatarState; label: string }>
               ).map((st) => (
                 <button
@@ -190,39 +195,43 @@ export default function CharacterStudioModal({
             </button>
           </div>
 
-          {/* Voice Engine Selection */}
-          <div className="space-y-2.5">
-            <p className="text-xs font-black text-emerald-100">아지트 목소리 재생 방식</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setDraft((prev) => ({ ...prev, voiceEngine: "gemini_tts" }))}
-                className={`p-3.5 rounded-2xl border text-left transition-all ${
-                  draft.voiceEngine === "gemini_tts"
-                    ? "bg-amber-400/15 border-amber-300 text-white"
-                    : "bg-[#041D14] border-white/10 text-white/65"
-                }`}
-              >
-                <p className="text-xs font-black">AI 전용 목소리 (추천)</p>
-                <p className="text-[10px] text-white/55 mt-0.5">
-                  맑고 따뜻한 아지트 공식 음성 (한도 초과 시 0원 무료 음성 자동 전환)
-                </p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraft((prev) => ({ ...prev, voiceEngine: "browser_free" }))}
-                className={`p-3.5 rounded-2xl border text-left transition-all ${
-                  draft.voiceEngine === "browser_free"
-                    ? "bg-emerald-500/20 border-emerald-400 text-white"
-                    : "bg-[#041D14] border-white/10 text-white/65"
-                }`}
-              >
-                <p className="text-xs font-black">브라우저 무료 목소리 (0원)</p>
-                <p className="text-[10px] text-white/55 mt-0.5">
-                  추가 비용 없이 내 컴퓨터·휴대폰 기본 음성으로 즉시 재생
-                </p>
-              </button>
+          {/* Partner Name Editor */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="azit-partner-name" className="text-xs font-black text-emerald-100">
+                파트너 이름 (원장님 전용 · 최대 16자)
+              </label>
+              {draft.name.trim() !== AZIT_OFFICIAL_MASCOT.name && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft((prev) => ({ ...prev, name: AZIT_OFFICIAL_MASCOT.name }))
+                  }
+                  className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2"
+                >
+                  기본 이름(아지트)으로 되돌리기
+                </button>
+              )}
             </div>
+            <div className="relative">
+              <input
+                id="azit-partner-name"
+                type="text"
+                maxLength={16}
+                value={draft.name}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, name: e.target.value.slice(0, 16) }))
+                }
+                placeholder="예: 아지트, 바른이, 초롱이"
+                className="w-full rounded-2xl bg-[#041D14] border border-white/15 focus:border-amber-400 px-4 py-3 pr-14 text-sm font-bold text-white placeholder-white/35 focus:outline-none transition-colors"
+              />
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[11px] font-bold text-white/40">
+                {draft.name.length}/16
+              </span>
+            </div>
+            <p className="text-[11px] text-emerald-100/60">
+              이름을 바꾸면 대화창, 음성 안내, 홈 브리핑까지 모두 원장님이 지은 이름으로 바뀝니다. (원장님 계정에만 비밀 저장)
+            </p>
           </div>
 
           {/* Toggles */}

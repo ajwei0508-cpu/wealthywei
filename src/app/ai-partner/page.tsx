@@ -47,6 +47,7 @@ import CharacterStudioModal from '@/components/ai-partner/CharacterStudioModal';
 import MuseSpacesView, { type MuseSpaceViewId } from '@/components/ai-partner/MuseSpacesView';
 import {
   DEFAULT_PARTNER_CHARACTER,
+  formatKoreanSubject,
   getVoicePreset,
 } from '@/lib/partnerCharacterCatalog';
 import { speakPartnerText, stopPartnerSpeech } from '@/lib/partnerVoicePlayer';
@@ -1746,7 +1747,7 @@ export default function AiPartnerPage() {
                         }`}
                       >
                         <Loader2 size={14} className="animate-spin text-[#0064E0]" />
-                        {character.name}가 차트를 확인하며 생각 중이에요...
+                        {formatKoreanSubject(character.name)} 차트를 확인하며 생각 중이에요...
                       </div>
                     </div>
                   )}
@@ -2185,7 +2186,7 @@ export default function AiPartnerPage() {
                   {isMicListening
                     ? '듣고 있어요...'
                     : avatarState === 'thinking'
-                    ? `${character.name}가 차트를 확인하는 중...`
+                    ? `${formatKoreanSubject(character.name)} 차트를 확인하는 중...`
                     : avatarState === 'speaking'
                     ? '말하는 중 — 언제든 말을 끊고 질문하실 수 있어요'
                     : '마이크를 누르거나 아래에 입력해 대화를 이어가세요'}

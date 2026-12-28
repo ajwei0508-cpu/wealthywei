@@ -35,11 +35,19 @@ export default function PartnerAvatar({
   const clampedLevel = Math.max(0, Math.min(1, audioLevel));
   const showRings = size === "md" || size === "lg";
   const shouldPlayMotion =
-    preferMotion ?? (size !== "xs" || state === "speaking" || state === "thinking");
+    preferMotion ??
+    (size !== "xs" ||
+      state === "speaking" ||
+      state === "thinking" ||
+      state === "listening");
 
   const posterUrl = avatar?.imageUrl || AZIT_OFFICIAL_MASCOT.imageUrl;
   const winkVideoUrl = avatar?.videoUrl || AZIT_OFFICIAL_MASCOT.videoUrl;
-  const thinkingVideoUrl = avatar?.thinkingVideoUrl || AZIT_OFFICIAL_MASCOT.thinkingVideoUrl;
+  const listeningVideoUrl =
+    avatar?.listeningVideoUrl || AZIT_OFFICIAL_MASCOT.listeningVideoUrl;
+  const thinkingVideoUrl =
+    avatar?.thinkingVideoUrl || AZIT_OFFICIAL_MASCOT.thinkingVideoUrl;
+  const isListening = state === "listening";
   const isThinking = state === "thinking";
 
   return (
@@ -98,12 +106,12 @@ export default function PartnerAvatar({
         </>
       )}
 
-      {/* Official Azit Mascot Circle (Seamless Wink <-> Thinking Motion Crossfade) */}
+      {/* Official Azit Mascot Circle (Seamless Wink <-> Listening <-> Thinking Crossfade) */}
       <motion.div
         className="relative w-full h-full rounded-full overflow-hidden border-2 shadow-xl bg-[#ECE9E2]"
         style={{
           borderColor:
-            state === "listening"
+            isListening
               ? "#34D399"
               : isThinking
               ? "#FBBF24"
@@ -112,21 +120,21 @@ export default function PartnerAvatar({
         animate={
           state === "speaking"
             ? { y: [0, -2 - clampedLevel * 4, 0], scale: 1 + clampedLevel * 0.045 }
-            : state === "listening"
-            ? { rotate: [0, 2, -2, 0] }
+            : isListening
+            ? { y: [0, -2, 0] }
             : isThinking
             ? { y: [0, -3, 0] }
             : { y: [0, -2, 0] }
         }
         transition={{
-          duration: state === "speaking" ? 0.25 : state === "idle" ? 3.2 : 1.5,
+          duration: state === "speaking" ? 0.25 : state === "idle" ? 3.2 : 1.8,
           repeat: Infinity,
           ease: "easeInOut",
         }}
       >
         {shouldPlayMotion ? (
           <>
-            {/* Default Winking Motion */}
+            {/* Default Winking Motion (idle / speaking) */}
             <video
               src={winkVideoUrl}
               poster={posterUrl}
@@ -135,7 +143,19 @@ export default function PartnerAvatar({
               muted
               playsInline
               className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-300 ${
-                isThinking ? "opacity-0" : "opacity-100"
+                isThinking || isListening ? "opacity-0" : "opacity-100"
+              }`}
+            />
+            {/* Listening Motion (perks up ears when listening / user typing) */}
+            <video
+              src={listeningVideoUrl}
+              poster={posterUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className={`absolute inset-0 w-full h-full object-cover scale-[1.24] translate-y-[7%] select-none pointer-events-none transition-opacity duration-300 ${
+                isListening ? "opacity-100" : "opacity-0"
               }`}
             />
             {/* Thinking Motion (automatically crossfades in when state === "thinking") */}
