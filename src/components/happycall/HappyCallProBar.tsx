@@ -12,7 +12,10 @@ import {
   Sparkles,
   CalendarCheck2,
   ExternalLink,
+  Smartphone,
+  Loader2,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import {
   BarunDeskStatus,
   RevisitRecoveryReport,
@@ -48,7 +51,36 @@ export default function HappyCallProBar({
   onOpenSmsModal,
   onOpenDeskModal,
 }: Props) {
+  const [sendingRemote, setSendingRemote] = React.useState(false);
   const isSolapiLive = Boolean(smsConfig?.configured && balance?.ok);
+  const presence = deskStatus?.agentChannel?.presence;
+  const isPcOnline = presence?.onlineState === "online";
+  const isPcStale = presence?.onlineState === "stale";
+
+  const handleQuickRemoteCollect = async () => {
+    setSendingRemote(true);
+    try {
+      const res = await fetch("/api/happycall/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "enqueue_command",
+          commandType: "okchart_assist_export",
+          params: { target: "visits" },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "원격 요청 실패");
+      }
+      toast.success("한의원 PC 아지트로 오케이차트 수집 요청을 보냈습니다!");
+      onRefreshProData();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSendingRemote(false);
+    }
+  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -137,20 +169,28 @@ export default function HappyCallProBar({
         </div>
       </div>
 
-      {/* Card 2: Barun Desk 2.0 Dual-Mode Auto-Sync */}
+      {/* Card 2: Azit PC Helper — OKChart 3-Tier Auto-Sync & Remote Trigger */}
       <div className="bg-gradient-to-br from-[#0A3826] via-[#072B1E] to-[#041D14] border border-emerald-400/35 rounded-3xl p-5 shadow-xl flex flex-col justify-between gap-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shrink-0 shadow-inner">
-              <img src="/barun-heart.svg" alt="바른 데스크" className="w-7 h-7 object-contain" />
+            <div className="w-10 h-10 rounded-2xl overflow-hidden border border-emerald-400/45 shrink-0 shadow-inner bg-[#EFECE6]">
+              <img src="/azit-icon.png" alt="아지트 PC" className="w-full h-full object-cover" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-black text-white">바른 데스크 2.0</span>
-                {deskStatus?.hasToken ? (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-black text-white">아지트 PC 도우미</span>
+                {isPcOnline ? (
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    연결 활성
+                    PC 실시간 연결됨
+                  </span>
+                ) : isPcStale ? (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40">
+                    연결 확인 중
+                  </span>
+                ) : deskStatus?.hasToken ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
+                    PC 대기 중
                   </span>
                 ) : (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
@@ -159,7 +199,7 @@ export default function HappyCallProBar({
                 )}
               </div>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                시그마 무클릭 자동 · 오케이/한의사랑 5초 폴더 동기화
+                오케이차트 1·2·3단계 안전 수집 · 휴대폰 원격 연결
               </p>
             </div>
           </div>
@@ -201,14 +241,25 @@ export default function HappyCallProBar({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenDeskModal}
-          className="w-full py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-black flex items-center justify-center gap-1.5 transition-all"
-        >
-          <FolderSync size={13} />
-          바른 데스크 원클릭 설치 · 설정
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={sendingRemote || !deskStatus?.hasToken}
+            onClick={handleQuickRemoteCollect}
+            className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:brightness-110 text-slate-950 text-xs font-black flex items-center justify-center gap-1 transition-all disabled:opacity-45"
+          >
+            {sendingRemote ? <Loader2 size={13} className="animate-spin" /> : <Smartphone size={13} />}
+            지금 차트 수집
+          </button>
+          <button
+            type="button"
+            onClick={onOpenDeskModal}
+            className="py-2 px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-black flex items-center justify-center gap-1 transition-all"
+          >
+            <FolderSync size={13} />
+            PC 설치 · 설정
+          </button>
+        </div>
       </div>
 
       {/* Card 3: Revisit Recovery Rate & Protected Revenue */}

@@ -44,3 +44,5 @@ next-env.d.ts
 GEMINI.md
 src/data/browser_session/
 barun-desk/barun-desk-config.json
+barun-desk/azit-config.json
+barun-desk/uploaded-hashes.json

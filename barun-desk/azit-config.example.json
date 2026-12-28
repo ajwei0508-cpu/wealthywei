@@ -1,0 +1,24 @@
+{
+  "serverUrl": "https://wealthywei.vercel.app",
+  "syncToken": "여기에_아지트_연동_토큰_입력",
+  "emrMode": "okchart",
+  "watchDir": "",
+  "watchDownloads": true,
+  "noSleepEnabled": false,
+  "pollIntervalMs": 2000,
+  "sourceLabel": "우리 한의원 (아지트 PC)",
+  "okchartAssist": {
+    "enabled": false,
+    "buttonName": "",
+    "windowTitleHint": "OKChart",
+    "idleGuardSeconds": 10
+  },
+  "sigma": {
+    "enabled": false,
+    "serverUrl": "https://192.168.45.146:57443",
+    "apiKey": "",
+    "lookbackDays": 14,
+    "futureReservationDays": 14,
+    "intervalMinutes": 10
+  }
+}

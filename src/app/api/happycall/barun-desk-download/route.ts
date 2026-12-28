@@ -109,15 +109,17 @@ function buildZipArchive(entries: ZipEntry[]): Buffer {
 }
 
 const PACKAGE_FILES = [
+  "azit-agent.mjs",
   "barun-desk.mjs",
-  "BarunDesk_실행.vbs",
-  "BarunDesk_실행.bat",
-  "바른데스크_원클릭설치.bat",
-  "install-barun-desk.ps1",
+  "azit-boot.ps1",
+  "azit-tray.ps1",
+  "okchart-assist.ps1",
+  "install-azit.ps1",
+  "아지트_원클릭설치.bat",
+  "아지트_실행.bat",
   "사용설명서.txt",
-  "assets/barun-heart.ico",
-  "assets/barun-heart.png",
-  "assets/barun-heart.svg",
+  "assets/azit-icon.ico",
+  "assets/azit-mascot.png",
 ];
 
 export async function GET(req: NextRequest) {
@@ -143,10 +145,18 @@ export async function GET(req: NextRequest) {
     const prefilledConfig = {
       serverUrl: origin.replace(/\/+$/, ""),
       syncToken,
-      mode: "dual",
+      emrMode: "okchart",
       watchDir: "",
+      watchDownloads: true,
+      noSleepEnabled: false,
       pollIntervalMs: 2000,
-      sourceLabel: auth.clinicName ? `${auth.clinicName} (바른 데스크)` : "바른 데스크 PC",
+      sourceLabel: auth.clinicName ? `${auth.clinicName} (아지트 PC)` : "아지트 PC",
+      okchartAssist: {
+        enabled: false,
+        buttonName: "",
+        windowTitleHint: "OKChart",
+        idleGuardSeconds: 10,
+      },
       sigma: {
         enabled: false,
         serverUrl: "https://192.168.45.146:57443",
@@ -164,33 +174,33 @@ export async function GET(req: NextRequest) {
       const abs = path.join(baseDir, rel);
       if (fs.existsSync(abs)) {
         entries.push({
-          name: `BarunDesk/${rel}`,
+          name: `Azit/${rel}`,
           data: fs.readFileSync(abs),
         });
       }
     }
 
     entries.push({
-      name: "BarunDesk/barun-desk-config.json",
+      name: "Azit/azit-config.json",
       data: Buffer.from(JSON.stringify(prefilledConfig, null, 2) + "\n", "utf8"),
     });
 
     const zipBuf = buildZipArchive(entries);
-    const encodedName = encodeURIComponent("BarunDesk_원클릭설치.zip");
+    const encodedName = encodeURIComponent("Azit_원클릭설치.zip");
 
     return new NextResponse(new Uint8Array(zipBuf), {
       status: 200,
       headers: {
         "Content-Type": "application/zip",
-        "Content-Disposition": `attachment; filename="BarunDesk-Setup.zip"; filename*=UTF-8''${encodedName}`,
+        "Content-Disposition": `attachment; filename="Azit-Setup.zip"; filename*=UTF-8''${encodedName}`,
         "Content-Length": String(zipBuf.length),
-        "Cache-Control": "no-store",
+        "Cache-Control": "private, no-store, max-age=0",
       },
     });
   } catch (err: any) {
     console.error("GET /api/happycall/barun-desk-download error:", err);
     return NextResponse.json(
-      { error: err?.message || "바른 데스크 패키지 생성 오류" },
+      { error: err?.message || "아지트 PC 설치 패키지 생성 오류" },
       { status: 500 }
     );
   }

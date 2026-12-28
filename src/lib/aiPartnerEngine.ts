@@ -268,7 +268,7 @@ function buildDelegationOneLiner(
     case "rule_happycall_backlog":
       return `[${roleLabel} 전달 1줄] 오늘 4일차·7일차 미확인 대상자만 골라 10분 집중 확인 후 완료 체크해 주세요.`;
     case "rule_no_chart_sync":
-      return `[${roleLabel} 전달 1줄] 진료 마감 5분 전에 오케이차트 22개 항목 엑셀을 저장해 아지트 재내원 화면(또는 바른 데스크 폴더)에 올려 주세요.`;
+      return `[${roleLabel} 전달 1줄] 진료 마감 5분 전에 오케이차트 22개 항목 엑셀을 저장해 바탕화면 [아지트] 폴더에 넣어 주세요.`;
     case "rule_staff_training_gap":
       return `[직원 전달 1줄] 이번 주 금요일 전까지 아지트 교육 자료실의 필수 영상 1편 이상 시청 완료 체크해 주세요.`;
     case "rule_upcoming_birthdays":
@@ -1045,7 +1045,7 @@ function buildRuleCandidates(snapshot: ClinicLiveSnapshot): RuleCandidate[] {
       severity: "개선",
       evidence: `마지막 자동/수동 연동 이후 ${hc.daysSinceLastSync}일이 경과해 최신 내원 환자가 반영되지 않았을 수 있습니다.`,
       proposedSolution:
-        "데스크 마감 5분 전 엑셀을 올리거나 바른 데스크 폴더 자동 감시를 켜 두면 매일 최신 상태로 진단됩니다.",
+        "데스크 마감 5분 전 엑셀을 바탕화면 [아지트] 폴더에 저장하거나 휴대폰 [지금 차트 최신화] 버튼을 누르면 매일 최신 상태로 진단됩니다.",
       actionLink: "/happycall",
       actionLabel: "업데이트하러 가기",
     });
@@ -1197,7 +1197,7 @@ function buildTailoredMissions(
       target: isSolo ? "원장경영" : "직원",
       title: "마감 전 오케이차트 엑셀 1회 업로드 루틴",
       description:
-        "진료 마감 5분 전에 오케이차트 22개 항목 엑셀을 추출해 아지트 재내원 화면(또는 바른 데스크 폴더)에 올려 주세요.",
+        "진료 마감 5분 전에 오케이차트 22개 항목 엑셀을 추출해 바탕화면 [아지트] 폴더(또는 아지트 재내원 화면)에 넣어 주세요.",
       expectedImpact: "실시간 자동 진단 정확도 유지",
       linkedIssueId: findIssueId("rule_no_chart_sync"),
       status: "pending",

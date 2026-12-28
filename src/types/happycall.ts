@@ -135,6 +135,8 @@ export interface SyncLogEntry {
   dropped_pii_columns?: string[];
 }
 
+import type { AzitAgentChannelPublic } from "@/lib/azitAgentProtocol";
+
 export interface BarunDeskStatus {
   hasToken: boolean;
   tokenPrefix: string;
@@ -146,4 +148,5 @@ export interface BarunDeskStatus {
   lastSource: string | null;
   activeReservationsCount: number;
   recentSyncLogs: SyncLogEntry[];
+  agentChannel?: AzitAgentChannelPublic;
 }

@@ -106,7 +106,34 @@ export function parseExcelBufferForHappycall(
     }
     wb = XLSX.read(text, { type: "string" });
   } else {
-    wb = XLSX.read(buffer, { type: "buffer" });
+    // OKChart legacy exports sometimes save CP949/EUC-KR HTML tables with a .xls extension
+    const headAscii = buffer.subarray(0, 512).toString("latin1").trimStart().toLowerCase();
+    const isHtmlDisguisedXls =
+      lower.endsWith(".xls") &&
+      (headAscii.startsWith("<html") ||
+        headAscii.startsWith("<!doctype") ||
+        headAscii.startsWith("<table") ||
+        headAscii.startsWith("<meta") ||
+        headAscii.includes("<table"));
+    if (isHtmlDisguisedXls) {
+      let htmlText = "";
+      try {
+        const utf8 = new TextDecoder("utf-8").decode(buffer);
+        const hasKoreanKeywords =
+          utf8.includes("차트") ||
+          utf8.includes("환자") ||
+          utf8.includes("이름") ||
+          utf8.includes("성명") ||
+          utf8.includes("휴대폰") ||
+          utf8.includes("예약");
+        htmlText = hasKoreanKeywords ? utf8 : new TextDecoder("euc-kr").decode(buffer);
+      } catch {
+        htmlText = new TextDecoder("euc-kr").decode(buffer);
+      }
+      wb = XLSX.read(htmlText, { type: "string" });
+    } else {
+      wb = XLSX.read(buffer, { type: "buffer" });
+    }
   }
 
   const sheet = wb.Sheets[wb.SheetNames[0]];

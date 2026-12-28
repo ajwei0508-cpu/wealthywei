@@ -49,6 +49,8 @@ import {
 import PartnerAvatar, { type PartnerAvatarState } from '@/components/ai-partner/PartnerAvatar';
 import CharacterStudioModal from '@/components/ai-partner/CharacterStudioModal';
 import MuseSpacesView, { type MuseSpaceViewId } from '@/components/ai-partner/MuseSpacesView';
+import BarunDeskModal from '@/components/happycall/BarunDeskModal';
+import type { BarunDeskStatus } from '@/types/happycall';
 import {
   DEFAULT_PARTNER_CHARACTER,
   formatKoreanSubject,
@@ -353,6 +355,9 @@ export default function AiPartnerPage() {
 
   // Character Studio & Voice
   const [isCharacterStudioOpen, setIsCharacterStudioOpen] = useState(false);
+  const [isPcModalOpen, setIsPcModalOpen] = useState(false);
+  const [deskStatus, setDeskStatus] = useState<BarunDeskStatus | null>(null);
+  const [canManagePcToken, setCanManagePcToken] = useState(true);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [isMicListening, setIsMicListening] = useState(false);
@@ -419,8 +424,24 @@ export default function AiPartnerPage() {
     }
   };
 
+  const fetchPcStatus = async () => {
+    try {
+      const res = await fetch('/api/happycall/sync', { cache: 'no-store' });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (d.status) setDeskStatus(d.status);
+      if (typeof d.canManageToken === 'boolean') setCanManagePcToken(d.canManageToken);
+    } catch {}
+  };
+
   useEffect(() => {
     fetchState();
+    fetchPcStatus();
+    const t = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchPcStatus();
+    }, 15000);
+    return () => clearInterval(t);
   }, []);
 
   // Support 1-click deep links from unified sidebar on other pages (?view=..., ?grade=..., ?sideChat=..., ?open=...)
@@ -1423,6 +1444,45 @@ export default function AiPartnerPage() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {/* Clinic PC Azit Helper Live Pill */}
+              <button
+                type="button"
+                onClick={() => {
+                  fetchPcStatus();
+                  setIsPcModalOpen(true);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-black border transition-all ${
+                  deskStatus?.agentChannel?.presence?.onlineState === 'online'
+                    ? isDark
+                      ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/30'
+                      : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                    : isDark
+                    ? 'bg-white/5 border-white/15 text-slate-200 hover:bg-white/10'
+                    : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                }`}
+                title="한의원 PC 아지트 연결 상태 · 오케이차트 원격 수집"
+              >
+                <img
+                  src="/azit-icon.png"
+                  alt="아지트 PC"
+                  className="w-4 h-4 rounded object-cover shrink-0"
+                />
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    deskStatus?.agentChannel?.presence?.onlineState === 'online'
+                      ? 'bg-emerald-400 animate-pulse'
+                      : deskStatus?.agentChannel?.presence?.onlineState === 'stale'
+                      ? 'bg-amber-400'
+                      : 'bg-slate-400'
+                  }`}
+                />
+                <span className="hidden sm:inline">
+                  {deskStatus?.agentChannel?.presence?.onlineState === 'online'
+                    ? '한의원 PC 연결'
+                    : 'PC 연결'}
+                </span>
+              </button>
+
               {activeNav === 'main_chat' && (
                 <button
                   type="button"
@@ -1857,6 +1917,22 @@ export default function AiPartnerPage() {
                       >
                         <MailCheck size={14} className="text-amber-500" />
                         VIP·예정치료 문자 초안 올리기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlusMenuOpen(false);
+                          fetchPcStatus();
+                          setIsPcModalOpen(true);
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2.5 ${railHover}`}
+                      >
+                        <img
+                          src="/azit-icon.png"
+                          alt="아지트 PC"
+                          className="w-3.5 h-3.5 rounded object-cover shrink-0"
+                        />
+                        한의원 PC 오케이차트 원격 수집
                       </button>
                       <button
                         type="button"
@@ -2589,6 +2665,17 @@ export default function AiPartnerPage() {
           initialCharacter={character}
           onClose={() => setIsCharacterStudioOpen(false)}
           onSave={handleSaveCharacter}
+        />
+
+        {/* Clinic PC Azit Helper Modal (OKChart 3-Tier Remote Sync & 1-Click Installer) */}
+        <BarunDeskModal
+          isOpen={isPcModalOpen}
+          onClose={() => setIsPcModalOpen(false)}
+          status={deskStatus}
+          canManageToken={canManagePcToken}
+          onUpdated={() => {
+            fetchPcStatus();
+          }}
         />
       </div>
     </DashboardLayout>

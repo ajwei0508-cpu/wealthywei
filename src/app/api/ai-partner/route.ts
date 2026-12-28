@@ -22,6 +22,7 @@ import {
   writeAiPartnerStore,
 } from "@/lib/aiPartnerEngine";
 import { readClinicHappyCallStore, resolveEffectiveSmsCredentials } from "@/lib/happycallStore";
+import { enqueueAzitAgentCommand, readAzitAgentChannel } from "@/lib/azitAgentChannel";
 import { normalizeKoreanPhone } from "@/lib/solapiClient";
 import { normalizeCharacterConfig } from "@/lib/partnerCharacterCatalog";
 import { reanalyzeExistingApplicants } from "@/lib/applicantAnalyzer";
@@ -46,11 +47,12 @@ export async function GET() {
     const directorName = auth.realName || auth.session.user?.name || "원장";
     const clinicName = auth.clinicName || "바른 회원 한의원";
 
-    const [store, snapshot, hcStore, careerDna] = await Promise.all([
+    const [store, snapshot, hcStore, careerDna, agentChannel] = await Promise.all([
       readAiPartnerStore(clinicEmail),
       buildClinicLiveSnapshot(clinicEmail, clinicName, directorName),
       readClinicHappyCallStore(clinicEmail),
       loadCareerFinderDna(clinicEmail),
+      readAzitAgentChannel(clinicEmail),
     ]);
 
     if (careerDna) store.careerDna = careerDna;
@@ -68,6 +70,7 @@ export async function GET() {
       ok: true,
       store,
       snapshot,
+      agentChannel,
       directorName,
       clinicName,
       smsConfigured,
@@ -453,6 +456,24 @@ export async function POST(req: NextRequest) {
         enabled,
       });
       return NextResponse.json({ ok: true, store });
+    }
+
+    if (action === "enqueue_agent_command") {
+      const cmdRes = await enqueueAzitAgentCommand(
+        clinicEmail,
+        body?.commandType,
+        body?.params,
+        directorName
+      );
+      if (!cmdRes.ok) {
+        return privateJsonResponse({ ok: false, error: cmdRes.error }, 400);
+      }
+      return privateJsonResponse({
+        ok: true,
+        command: cmdRes.command,
+        coalesced: cmdRes.coalesced,
+        agentChannel: cmdRes.channel,
+      });
     }
 
     if (action === "send_morning_alert_now") {

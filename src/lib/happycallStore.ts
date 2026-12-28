@@ -165,6 +165,20 @@ function tokenIndexPath(tokenHash: string): string {
   return `tokens/${tokenHash}.json`;
 }
 
+function tokenMetaPath(clinicEmail: string): string {
+  const encoded = Buffer.from(clinicEmail.toLowerCase().trim(), "utf8").toString("base64url");
+  return `sync-meta/${encoded}.json`;
+}
+
+function safeHashEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+  } catch {
+    return false;
+  }
+}
+
 export function hashSyncToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken.trim()).digest("hex");
 }
@@ -354,12 +368,12 @@ export async function issueBarunDeskToken(clinicEmail: string): Promise<{
       .catch(() => {});
   }
 
-  const rawToken = `barun_desk_${crypto.randomBytes(24).toString("hex")}`;
+  const rawToken = `azit_pc_${crypto.randomBytes(24).toString("hex")}`;
   const tokenHash = hashSyncToken(rawToken);
   const nowIso = new Date().toISOString();
 
   store.sync.tokenHash = tokenHash;
-  store.sync.tokenPrefix = `${rawToken.slice(0, 18)}••••${rawToken.slice(-4)}`;
+  store.sync.tokenPrefix = `${rawToken.slice(0, 15)}••••${rawToken.slice(-4)}`;
   store.sync.tokenPlainEnc = encryptSecret(rawToken);
   store.sync.createdAt = nowIso;
 
@@ -369,13 +383,26 @@ export async function issueBarunDeskToken(clinicEmail: string): Promise<{
     JSON.stringify({ clinicEmail: cleanEmail, createdAt: nowIso }),
     "utf8"
   );
-  const { error } = await supabaseAdmin.storage
-    .from(PRIVATE_BUCKET)
-    .upload(tokenIndexPath(tokenHash), indexPayload, {
-      contentType: "application/json",
-      upsert: true,
-    });
-  if (error) throw error;
+  const metaPayload = Buffer.from(
+    JSON.stringify({ clinicEmail: cleanEmail, tokenHash, updatedAt: nowIso }),
+    "utf8"
+  );
+  const [idxRes, metaRes] = await Promise.all([
+    supabaseAdmin.storage
+      .from(PRIVATE_BUCKET)
+      .upload(tokenIndexPath(tokenHash), indexPayload, {
+        contentType: "application/json",
+        upsert: true,
+      }),
+    supabaseAdmin.storage
+      .from(PRIVATE_BUCKET)
+      .upload(tokenMetaPath(cleanEmail), metaPayload, {
+        contentType: "application/json",
+        upsert: true,
+      }),
+  ]);
+  if (idxRes.error) throw idxRes.error;
+  if (metaRes.error) throw metaRes.error;
 
   return {
     rawToken,
@@ -386,12 +413,14 @@ export async function issueBarunDeskToken(clinicEmail: string): Promise<{
 export async function revokeBarunDeskToken(clinicEmail: string): Promise<void> {
   const cleanEmail = clinicEmail.toLowerCase().trim();
   const store = await readClinicHappyCallStore(cleanEmail);
+  const toRemove = [tokenMetaPath(cleanEmail)];
   if (store.sync.tokenHash) {
-    await supabaseAdmin.storage
-      .from(PRIVATE_BUCKET)
-      .remove([tokenIndexPath(store.sync.tokenHash)])
-      .catch(() => {});
+    toRemove.push(tokenIndexPath(store.sync.tokenHash));
   }
+  await supabaseAdmin.storage
+    .from(PRIVATE_BUCKET)
+    .remove(toRemove)
+    .catch(() => {});
   store.sync.tokenHash = "";
   store.sync.tokenPrefix = "";
   store.sync.tokenPlainEnc = "";
@@ -403,7 +432,10 @@ export async function verifyBarunDeskToken(rawToken: string): Promise<{
   ok: boolean;
   clinicEmail?: string;
 }> {
-  if (!rawToken || !rawToken.startsWith("barun_desk_")) {
+  if (
+    !rawToken ||
+    (!rawToken.startsWith("azit_pc_") && !rawToken.startsWith("barun_desk_"))
+  ) {
     return { ok: false };
   }
   await ensureHappycallPrivateBucket();
@@ -417,8 +449,35 @@ export async function verifyBarunDeskToken(rawToken: string): Promise<{
     const parsed = JSON.parse(await data.text());
     const clinicEmail = String(parsed?.clinicEmail || "").toLowerCase().trim();
     if (!clinicEmail) return { ok: false };
+
+    // Fast path (<200 B): verify against tiny sync-meta file to avoid downloading multi-MB store every 15s
+    const { data: metaData, error: metaErr } = await supabaseAdmin.storage
+      .from(PRIVATE_BUCKET)
+      .download(tokenMetaPath(clinicEmail));
+    if (!metaErr && metaData) {
+      const meta = JSON.parse(await metaData.text());
+      if (safeHashEqual(String(meta?.tokenHash || ""), tokenHash)) {
+        return { ok: true, clinicEmail };
+      }
+      return { ok: false };
+    }
+
+    // Legacy fallback once: verify against main store & auto-seed tiny sync-meta
     const store = await readClinicHappyCallStore(clinicEmail);
-    if (store.sync.tokenHash !== tokenHash) return { ok: false };
+    if (!safeHashEqual(String(store.sync.tokenHash || ""), tokenHash)) {
+      return { ok: false };
+    }
+    const seedPayload = Buffer.from(
+      JSON.stringify({ clinicEmail, tokenHash, updatedAt: new Date().toISOString() }),
+      "utf8"
+    );
+    await supabaseAdmin.storage
+      .from(PRIVATE_BUCKET)
+      .upload(tokenMetaPath(clinicEmail), seedPayload, {
+        contentType: "application/json",
+        upsert: true,
+      })
+      .catch(() => {});
     return { ok: true, clinicEmail };
   } catch {
     return { ok: false };
