@@ -1739,14 +1739,14 @@ export default function AiPartnerPage() {
 
                   {sendingChat && (
                     <div className="flex items-start gap-3">
-                      <PartnerAvatar avatar={character.avatar} state="thinking" size="xs" />
+                      <PartnerAvatar avatar={character.avatar} state="thinking" size="xs" preferMotion />
                       <div
                         className={`rounded-[22px] rounded-bl-md px-4 py-3 text-xs font-semibold flex items-center gap-2 ${
                           isDark ? 'bg-[#1B1E24] text-slate-200' : 'bg-[#F2F4F7] text-slate-600'
                         }`}
                       >
                         <Loader2 size={14} className="animate-spin text-[#0064E0]" />
-                        {character.name}가 차트를 확인하며 답변을 작성하고 있어요...
+                        {character.name}가 차트를 확인하며 생각 중이에요...
                       </div>
                     </div>
                   )}

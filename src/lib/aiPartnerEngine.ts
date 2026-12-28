@@ -1258,7 +1258,7 @@ export function buildProactiveBriefingText(
 
   const lines: string[] = [];
   const p = store.personality;
-  const botName = store.character?.name || "바른이";
+  const botName = store.character?.name || "아지트";
 
   if (p) {
     lines.push(
@@ -2685,7 +2685,7 @@ export async function generatePartnerChatReply(
   const historySource = Array.isArray(historyOverride) ? historyOverride : store.messages;
   const recentHistory = historySource
     .slice(-8)
-    .map((m) => `${m.role === "user" ? "원장님" : store.character?.name || "바른 AI 파트너"}: ${redactPiiForLlm(m.content).slice(0, 350)}`)
+    .map((m) => `${m.role === "user" ? "원장님" : store.character?.name || "아지트"}: ${redactPiiForLlm(m.content).slice(0, 350)}`)
     .join("\n");
 
   const personalityBlock = store.careerDna?.linked
@@ -2736,7 +2736,7 @@ export async function generatePartnerChatReply(
     .filter(Boolean)
     .join("\n");
 
-  const botName = store.character?.name || "바른이";
+  const botName = store.character?.name || "아지트";
   const voicePreset = getVoicePreset(store.character?.voicePresetId);
   const personaStyleBlock = store.character?.applySpeechStyle
     ? `\n[캐릭터 말투 설정 — 재미와 친근감만 더하되 의료법 제56조·임상 안전·실제 숫자는 절대 왜곡 금지]\n- 캐릭터 이름: ${botName}\n- 말투 가이드: ${voicePreset.promptPersonaGuide}`

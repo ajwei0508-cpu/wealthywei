@@ -323,55 +323,12 @@ export interface DailyManagementInsight {
   updatedAt: string;
 }
 
-export type PartnerVoiceCategory =
-  | "성인 여성"
-  | "성인 남성"
-  | "어린이"
-  | "만화 모티브";
+export type PartnerVoiceCategory = "아지트 공식";
 
-export type PartnerVoicePresetId =
-  | "adult_female_secretary"
-  | "adult_male_director"
-  | "adult_female_bright"
-  | "adult_male_warm"
-  | "kid_cheerful"
-  | "motif_shinchan"
-  | "motif_detective"
-  | "motif_shonen_hero"
-  | "motif_pocket_robot"
-  | "motif_wise_master";
+export type PartnerVoicePresetId = "azit_signature";
 
 export type PartnerVoiceEngine = "gemini_tts" | "browser_free";
 
-export type PartnerAvatarFaceShape = "round" | "oval" | "chubby" | "robot";
-export type PartnerAvatarHairStyle =
-  | "short_clean"
-  | "bob"
-  | "long_wave"
-  | "buzz_kid"
-  | "spiky_hero"
-  | "parted_detective"
-  | "bun"
-  | "antenna_bot";
-export type PartnerAvatarEyebrows = "normal" | "thick_cartoon" | "gentle" | "sharp";
-export type PartnerAvatarEyeStyle = "sparkle" | "calm" | "round_comic" | "smile" | "visor";
-export type PartnerAvatarOutfit =
-  | "hanui_gown"
-  | "navy_suit"
-  | "red_tshirt_kid"
-  | "detective_bowtie"
-  | "hoodie"
-  | "hanbok"
-  | "robot_shell";
-export type PartnerAvatarAccessory =
-  | "none"
-  | "glasses"
-  | "round_glasses"
-  | "stethoscope"
-  | "ribbon"
-  | "crown"
-  | "headset"
-  | "blush";
 export type PartnerAvatarAuraColor =
   | "emerald"
   | "amber"
@@ -383,14 +340,7 @@ export type PartnerAvatarAuraColor =
 export interface PartnerAvatarConfig {
   imageUrl?: string;
   videoUrl?: string;
-  faceShape: PartnerAvatarFaceShape;
-  skinTone: string;
-  hairStyle: PartnerAvatarHairStyle;
-  hairColor: string;
-  eyebrows: PartnerAvatarEyebrows;
-  eyeStyle: PartnerAvatarEyeStyle;
-  outfit: PartnerAvatarOutfit;
-  accessory: PartnerAvatarAccessory;
+  thinkingVideoUrl?: string;
   auraColor: PartnerAvatarAuraColor;
 }
 
