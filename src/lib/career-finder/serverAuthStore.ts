@@ -1,9 +1,55 @@
+import crypto from "crypto";
 import { getServerSession } from "next-auth";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { authOptions } from "@/lib/authOptions";
 
 export const CAREER_FINDER_PRIVATE_BUCKET = "career-finder-private";
 const MAX_HISTORY_ITEMS = 50;
+
+function deriveDirectorVaultKey(ownerEmail: string): Buffer {
+  const baseSecret =
+    process.env.NEXTAUTH_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    "barun-career-finder-fallback-key-2026";
+  return crypto
+    .createHash("sha256")
+    .update(`${baseSecret}:career-finder:${ownerEmail.toLowerCase().trim()}`)
+    .digest();
+}
+
+export function encryptDirectorVaultJson(ownerEmail: string, data: unknown): string {
+  const key = deriveDirectorVaultKey(ownerEmail);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const enc = Buffer.concat([cipher.update(JSON.stringify(data), "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return JSON.stringify({
+    __enc: "aes-256-gcm-v1",
+    iv: iv.toString("base64url"),
+    tag: tag.toString("base64url"),
+    data: enc.toString("base64url"),
+  });
+}
+
+export function decryptDirectorVaultJson(ownerEmail: string, rawText: string): any {
+  const parsed = JSON.parse(rawText);
+  if (parsed && typeof parsed === "object" && parsed.__enc === "aes-256-gcm-v1") {
+    const key = deriveDirectorVaultKey(ownerEmail);
+    const decipher = crypto.createDecipheriv(
+      "aes-256-gcm",
+      key,
+      Buffer.from(String(parsed.iv || ""), "base64url")
+    );
+    decipher.setAuthTag(Buffer.from(String(parsed.tag || ""), "base64url"));
+    const dec = Buffer.concat([
+      decipher.update(Buffer.from(String(parsed.data || ""), "base64url")),
+      decipher.final(),
+    ]);
+    return JSON.parse(dec.toString("utf8"));
+  }
+  // Transparent backward compatibility for legacy plaintext JSON
+  return parsed;
+}
 
 const MASTER_EMAIL = (
   process.env.NEXT_PUBLIC_MASTER_EMAIL ||
@@ -167,12 +213,15 @@ export async function verifyCareerFinderAccess(): Promise<CareerFinderAuthResult
 export interface CareerFinderHistoryEntry {
   id: string;
   savedAt: string;
+  editionNumber?: number;
   archetypeTitle: string;
   topCareerTitle: string;
   weightedTotal: number;
   engineMode: string;
   profile: any;
   report: any;
+  realitySnapshot?: any;
+  monthlyCheckin?: any;
   brainMessages: any[];
   brainMemory: string[];
 }
@@ -209,13 +258,22 @@ function normalizeHistoryEntry(raw: any): CareerFinderHistoryEntry | null {
       ? raw.id.trim()
       : `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+  const editionNumRaw = Number(raw.editionNumber ?? raw.report?.directorManual?.editionNumber);
+  const editionNumber =
+    Number.isFinite(editionNumRaw) && editionNumRaw >= 1
+      ? Math.floor(editionNumRaw)
+      : undefined;
+
   return {
     id,
     savedAt,
+    editionNumber,
     archetypeTitle:
       typeof raw.archetypeTitle === "string" && raw.archetypeTitle
         ? raw.archetypeTitle
-        : raw.report?.chairVerdict?.personalitySummary?.archetypeTitle || "맞춤 직업 리포트",
+        : raw.report?.chairVerdict?.clinicStrategy?.directorArchetype ||
+          raw.report?.chairVerdict?.personalitySummary?.archetypeTitle ||
+          "맞춤 직업 리포트",
     topCareerTitle:
       typeof raw.topCareerTitle === "string" && raw.topCareerTitle
         ? raw.topCareerTitle
@@ -229,6 +287,14 @@ function normalizeHistoryEntry(raw: any): CareerFinderHistoryEntry | null {
         : raw.report?.meta?.engineMode || "local",
     profile: raw.profile && typeof raw.profile === "object" ? raw.profile : null,
     report: raw.report,
+    realitySnapshot:
+      raw.realitySnapshot && typeof raw.realitySnapshot === "object"
+        ? raw.realitySnapshot
+        : undefined,
+    monthlyCheckin:
+      raw.monthlyCheckin && typeof raw.monthlyCheckin === "object"
+        ? raw.monthlyCheckin
+        : undefined,
     brainMessages: Array.isArray(raw.brainMessages) ? raw.brainMessages.slice(-40) : [],
     brainMemory: Array.isArray(raw.brainMemory)
       ? raw.brainMemory.map((x: any) => String(x)).slice(-20)
@@ -270,13 +336,20 @@ export async function readDirectorPrivateStore(
 
   try {
     const text = await data.text();
-    const parsed = JSON.parse(text);
-    const history = Array.isArray(parsed?.history)
+    const parsed = decryptDirectorVaultJson(ownerEmail, text);
+    const rawHistory = Array.isArray(parsed?.history)
       ? parsed.history
           .map(normalizeHistoryEntry)
           .filter((x: CareerFinderHistoryEntry | null): x is CareerFinderHistoryEntry => Boolean(x))
           .slice(0, MAX_HISTORY_ITEMS)
       : [];
+
+    // Auto-assign editionNumber for legacy entries oldest -> newest
+    const total = rawHistory.length;
+    const history = rawHistory.map((item: CareerFinderHistoryEntry, idx: number) => ({
+      ...item,
+      editionNumber: item.editionNumber || Math.max(1, total - idx),
+    }));
 
     return {
       version: 1,
@@ -294,15 +367,13 @@ async function writeDirectorPrivateStore(store: CareerFinderPrivateStore): Promi
   await ensureCareerFinderPrivateBucket();
   const supabaseAdmin = getSupabaseAdmin();
   const storagePath = directorEmailToPrivatePath(store.ownerEmail);
-  const payload = Buffer.from(
-    JSON.stringify({
-      ...store,
-      version: 1,
-      ownerEmail: store.ownerEmail,
-      updatedAt: new Date().toISOString(),
-    }),
-    "utf-8"
-  );
+  const encryptedText = encryptDirectorVaultJson(store.ownerEmail, {
+    ...store,
+    version: 1,
+    ownerEmail: store.ownerEmail,
+    updatedAt: new Date().toISOString(),
+  });
+  const payload = Buffer.from(encryptedText, "utf-8");
 
   const { error } = await supabaseAdmin.storage
     .from(CAREER_FINDER_PRIVATE_BUCKET)

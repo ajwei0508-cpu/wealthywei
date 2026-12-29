@@ -743,6 +743,42 @@ export function validateProfile(profile) {
     }
   }
 
+  // Optional Layer: knowMeMaterials (personal notes, external tests, follow-up interview answers)
+  const normalizedKnowMe = {
+    personalNotes: "",
+    externalTests: { mbti: "", gallupTop5: "", other: "" },
+    interviewAnswers: []
+  };
+  if (profile.knowMeMaterials !== undefined && profile.knowMeMaterials !== null) {
+    if (typeof profile.knowMeMaterials === "object" && !Array.isArray(profile.knowMeMaterials)) {
+      const km = profile.knowMeMaterials;
+      if (typeof km.personalNotes === "string") {
+        normalizedKnowMe.personalNotes = km.personalNotes.trim().slice(0, 4000);
+      }
+      if (km.externalTests && typeof km.externalTests === "object" && !Array.isArray(km.externalTests)) {
+        if (typeof km.externalTests.mbti === "string") {
+          normalizedKnowMe.externalTests.mbti = km.externalTests.mbti.trim().slice(0, 120);
+        }
+        if (typeof km.externalTests.gallupTop5 === "string") {
+          normalizedKnowMe.externalTests.gallupTop5 = km.externalTests.gallupTop5.trim().slice(0, 120);
+        }
+        if (typeof km.externalTests.other === "string") {
+          normalizedKnowMe.externalTests.other = km.externalTests.other.trim().slice(0, 120);
+        }
+      }
+      if (Array.isArray(km.interviewAnswers)) {
+        normalizedKnowMe.interviewAnswers = km.interviewAnswers
+          .filter((item) => item && typeof item === "object" && typeof item.answer === "string" && item.answer.trim())
+          .slice(0, 20)
+          .map((item) => ({
+            question: typeof item.question === "string" ? item.question.trim().slice(0, 300) : "",
+            answer: item.answer.trim().slice(0, 1000),
+            category: typeof item.category === "string" ? item.category.trim().slice(0, 40) : ""
+          }));
+      }
+    }
+  }
+
   if (errors.length > 0) {
     return { valid: false, normalizedProfile: null, errors };
   }
@@ -755,7 +791,8 @@ export function validateProfile(profile) {
       energy: normalizedEnergy,
       tradeoffs: normalizedTradeoffs,
       narrative: normalizedNarrative,
-      clinicContext: normalizedClinicContext
+      clinicContext: normalizedClinicContext,
+      knowMeMaterials: normalizedKnowMe
     },
     errors: []
   };

@@ -1,13 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
 import { analyzeWithHybridEngine } from "@/lib/career-finder/engine/hybridPipeline.js";
+import { buildDirectorManualV2 } from "@/lib/career-finder/engine/directorManualEngine";
+import { collectDirectorRealitySignals } from "@/lib/career-finder/collectRealitySignals";
+import { redactPiiForLlm } from "@/lib/serverSecurity";
 import {
   verifyCareerFinderAccess,
+  readDirectorPrivateStore,
   upsertDirectorHistory,
   getServerAiKeyBundle,
   privateJsonHeaders,
 } from "@/lib/career-finder/serverAuthStore";
 
 export const maxDuration = 60;
+
+function sanitizeKnowMePii(profile: any) {
+  if (!profile?.knowMeMaterials) return profile;
+  const km = profile.knowMeMaterials;
+  return {
+    ...profile,
+    knowMeMaterials: {
+      ...km,
+      personalNotes:
+        typeof km.personalNotes === "string" ? redactPiiForLlm(km.personalNotes) : "",
+      interviewAnswers: Array.isArray(km.interviewAnswers)
+        ? km.interviewAnswers.map((a: any) => ({
+            ...a,
+            answer: typeof a?.answer === "string" ? redactPiiForLlm(a.answer) : "",
+          }))
+        : [],
+    },
+  };
+}
 
 export async function POST(req: NextRequest) {
   const auth = await verifyCareerFinderAccess();
@@ -30,9 +53,15 @@ export async function POST(req: NextRequest) {
 
   try {
     const { resolvedKeys, defaultServerProvider } = getServerAiKeyBundle();
+    const [existingStore, realitySignals] = await Promise.all([
+      readDirectorPrivateStore(auth.ownerEmail),
+      collectDirectorRealitySignals(auth.ownerEmail, auth.clinicName, auth.directorName),
+    ]);
+
     let effectiveBody = body;
 
     if (body && typeof body === "object" && !Array.isArray(body)) {
+      const scrubbedProfile = sanitizeKnowMePii(body.profile);
       const rawAi =
         body.aiConfig && typeof body.aiConfig === "object" && !Array.isArray(body.aiConfig)
           ? { ...body.aiConfig }
@@ -50,29 +79,49 @@ export async function POST(req: NextRequest) {
             rawAi.apiKey = resolvedKeys[targetProvider];
           }
         }
-        effectiveBody = { ...body, aiConfig: rawAi };
+        effectiveBody = { ...body, profile: scrubbedProfile, aiConfig: rawAi };
       } else if (body.aiConfig === undefined && defaultServerProvider) {
         effectiveBody = {
           ...body,
+          profile: scrubbedProfile,
           aiConfig: {
             mode: "auto",
             provider: defaultServerProvider,
             apiKey: resolvedKeys[defaultServerProvider],
           },
         };
+      } else {
+        effectiveBody = { ...body, profile: scrubbedProfile };
       }
     }
 
     const report: any = await analyzeWithHybridEngine(effectiveBody);
+    const previousEdition = existingStore.history?.[0] || null;
+    const editionNumber = previousEdition
+      ? (Number(previousEdition.editionNumber) || existingStore.history.length || 1) + 1
+      : 1;
+
+    // Attach Career-Finder 2.0 Director Manual (4 Pillars + 7 Lenses + 20 Fixes + 3/5yr + Staff Card + Diff)
+    report.directorManual = buildDirectorManualV2({
+      profile: effectiveBody?.profile || {},
+      profilingSummary: report?.profilingSummary || {},
+      chairVerdict: report?.chairVerdict || {},
+      realitySignals,
+      previousEdition,
+      editionNumber,
+    });
+
     const savedReportId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    // 로그인한 원장님 본인의 비공개 저장소에만 저장 (타인 공유 불가)
+    // 로그인한 원장님 본인의 암호화 비공개 저장소에만 저장 (타인 공유 불가)
     try {
       await upsertDirectorHistory(auth.ownerEmail, {
         id: savedReportId,
         savedAt: report?.meta?.analyzedAt || new Date().toISOString(),
+        editionNumber,
         profile: effectiveBody?.profile || null,
         report,
+        realitySnapshot: realitySignals,
         brainMessages: [],
         brainMemory: [],
       });

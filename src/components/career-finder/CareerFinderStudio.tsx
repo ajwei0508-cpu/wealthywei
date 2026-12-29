@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { TraitRadarChart, TraitComparisonBars } from "./CareerRadarCharts";
+import DirectorManualTab from "./DirectorManualTab";
 
 const CLAIM_TYPE_LABELS: Record<string, string> = {
   argument: "추천 의견",
@@ -36,11 +37,12 @@ const CLAIM_TYPE_LABELS: Record<string, string> = {
   synthesis: "정리 의견",
 };
 
-type TabId = "verdict" | "clinic" | "brain" | "roundtable" | "roadmap";
+type TabId = "verdict" | "clinic" | "manual" | "brain" | "roundtable" | "roadmap";
 
 const TAB_DEFS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: "verdict", label: "종합 추천 & 직업군", icon: Compass },
   { id: "clinic", label: "한의원 맞춤 운영법", icon: Building2 },
+  { id: "manual", label: "나 설명서 & 진화", icon: FileText },
   { id: "brain", label: "살아 있는 AI 두뇌", icon: Brain },
   { id: "roundtable", label: "9명 전문가 의견", icon: Users },
   { id: "roadmap", label: "피할 환경 & 실천 계획", icon: MapIcon },
@@ -95,12 +97,22 @@ function createDefaultProfile() {
       clinicFocus: "",
       clinicPainPoint: "",
     } as Record<string, string>,
+    knowMeMaterials: {
+      personalNotes: "",
+      externalTests: {
+        mbti: "",
+        gallupTop5: "",
+        other: "",
+      },
+      interviewAnswers: [] as Array<{ question: string; answer: string; category?: string }>,
+    },
   };
 }
 
 function mergeProfile(raw: any) {
   const def = createDefaultProfile();
   if (!raw || typeof raw !== "object") return def;
+  const rawKm = raw.knowMeMaterials || {};
   return {
     traits: { ...def.traits, ...(raw.traits || {}) },
     situationalChoices: { ...def.situationalChoices, ...(raw.situationalChoices || {}) },
@@ -111,6 +123,17 @@ function mergeProfile(raw: any) {
     tradeoffs: { ...def.tradeoffs, ...(raw.tradeoffs || {}) },
     narrative: { ...def.narrative, ...(raw.narrative || {}) },
     clinicContext: { ...def.clinicContext, ...(raw.clinicContext || {}) },
+    knowMeMaterials: {
+      personalNotes: typeof rawKm.personalNotes === "string" ? rawKm.personalNotes : "",
+      externalTests: {
+        mbti: typeof rawKm.externalTests?.mbti === "string" ? rawKm.externalTests.mbti : "",
+        gallupTop5: typeof rawKm.externalTests?.gallupTop5 === "string" ? rawKm.externalTests.gallupTop5 : "",
+        other: typeof rawKm.externalTests?.other === "string" ? rawKm.externalTests.other : "",
+      },
+      interviewAnswers: Array.isArray(rawKm.interviewAnswers)
+        ? rawKm.interviewAnswers.filter((x: any) => x && typeof x.answer === "string")
+        : [],
+    },
   };
 }
 
@@ -172,6 +195,22 @@ export default function CareerFinderStudio() {
   // History modal
   const [showHistoryModal, setShowHistoryModal] = useState<boolean>(false);
   const [clearConfirmPending, setClearConfirmPending] = useState<boolean>(false);
+
+  // Step 5 Deep Materials & Follow-up Interview state
+  const [interviewLoaded, setInterviewLoaded] = useState<boolean>(false);
+  const [materialsChecklist, setMaterialsChecklist] = useState<
+    Array<{ label: string; ready: boolean; detail: string }>
+  >([]);
+  const [currentFollowUp, setCurrentFollowUp] = useState<{
+    stepNumber: number;
+    totalTarget: number;
+    category: string;
+    question: string;
+    exampleAnswer: string;
+    readyToAnalyze: boolean;
+  } | null>(null);
+  const [followUpDraft, setFollowUpDraft] = useState<string>("");
+  const [loadingFollowUp, setLoadingFollowUp] = useState<boolean>(false);
 
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -380,6 +419,101 @@ export default function CareerFinderStudio() {
     }
   };
 
+  useEffect(() => {
+    if (mainView !== "wizard" || currentStep !== 5 || interviewLoaded || !loggedInEmail) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/career-finder/interview");
+        const data = await res.json().catch(() => null);
+        if (!cancelled && res.ok && data?.ok) {
+          setMaterialsChecklist(Array.isArray(data.materialsChecklist) ? data.materialsChecklist : []);
+          if (data.firstFollowUpQuestion) {
+            setCurrentFollowUp(data.firstFollowUpQuestion);
+          }
+          setInterviewLoaded(true);
+        }
+      } catch {
+        // non-fatal
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mainView, currentStep, interviewLoaded, loggedInEmail]);
+
+  const handleSubmitFollowUpAnswer = async () => {
+    const answerText = followUpDraft.trim();
+    if (!answerText || !currentFollowUp || loadingFollowUp) return;
+    const nextAnswers = [
+      ...(profile.knowMeMaterials?.interviewAnswers || []),
+      {
+        question: currentFollowUp.question,
+        answer: answerText,
+        category: currentFollowUp.category,
+      },
+    ].slice(-20);
+
+    const nextProfile = {
+      ...profile,
+      knowMeMaterials: {
+        ...profile.knowMeMaterials,
+        interviewAnswers: nextAnswers,
+      },
+    };
+    setProfile(nextProfile);
+    schedulePrivateDraftSave(nextProfile, 5);
+    setFollowUpDraft("");
+    setLoadingFollowUp(true);
+    try {
+      const res = await fetch("/api/career-finder/interview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "followup",
+          profile: nextProfile,
+          interviewAnswers: nextAnswers,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.nextQuestion) {
+        setCurrentFollowUp(data.nextQuestion);
+      }
+    } catch {
+      toast.error("다음 질문을 불러오지 못했어요. 지금 답변은 안전하게 저장됐어요.");
+    } finally {
+      setLoadingFollowUp(false);
+    }
+  };
+
+  const handleReportEvolved = (payload: {
+    report: any;
+    profile: any;
+    savedReportId: string | null;
+    items?: any[];
+  }) => {
+    setReport(payload.report);
+    if (payload.profile) setProfile(mergeProfile(payload.profile));
+    if (payload.savedReportId) setCurrentReportId(payload.savedReportId);
+    if (Array.isArray(payload.items)) {
+      setHistoryItems(payload.items);
+    } else {
+      refreshPrivateHistory();
+    }
+    setBrainMemory(buildInitialBrainMemory(payload.profile || profile, payload.report));
+    setActiveTab("manual");
+    setMainView("results");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleAskBrainFromManual = (prompt: string) => {
+    setActiveTab("brain");
+    setBrainInput(prompt);
+    setTimeout(() => {
+      sendBrainMessage(prompt);
+    }, 80);
+  };
+
   const handleSubmitAnalysis = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     for (const s of [2, 3, 5]) {
@@ -410,6 +544,17 @@ export default function CareerFinderStudio() {
         currentRole: (profile.clinicContext.currentRole || "").trim(),
         clinicFocus: (profile.clinicContext.clinicFocus || "").trim(),
         clinicPainPoint: (profile.clinicContext.clinicPainPoint || "").trim(),
+      },
+      knowMeMaterials: {
+        personalNotes: (profile.knowMeMaterials?.personalNotes || "").trim(),
+        externalTests: {
+          mbti: (profile.knowMeMaterials?.externalTests?.mbti || "").trim(),
+          gallupTop5: (profile.knowMeMaterials?.externalTests?.gallupTop5 || "").trim(),
+          other: (profile.knowMeMaterials?.externalTests?.other || "").trim(),
+        },
+        interviewAnswers: Array.isArray(profile.knowMeMaterials?.interviewAnswers)
+          ? profile.knowMeMaterials.interviewAnswers
+          : [],
       },
     };
 
@@ -1348,6 +1493,194 @@ export default function CareerFinderStudio() {
                       ))}
                     </div>
                   </div>
+
+                  {/* 선택 입력: 심층 재료 & 꼬리물기 인터뷰 */}
+                  <details className="rounded-2xl bg-amber-500/5 border border-amber-400/25 p-5 space-y-4">
+                    <summary className="cursor-pointer select-none flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-sm font-extrabold text-amber-300">
+                          심층 재료 &amp; 꼬리물기 인터뷰 (선택 · 설명서 정확도 2배)
+                        </span>
+                        <span className="block text-[11px] text-white/55 mt-0.5">
+                          직접 받으신 검사나 평소 메모, 짧은 꼬리물기 답변을 보태 주시면 훨씬 날카롭게 정리돼요.
+                        </span>
+                      </div>
+                      {(profile.knowMeMaterials?.interviewAnswers?.length || 0) > 0 && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black">
+                          답변 {profile.knowMeMaterials.interviewAnswers.length}개 완료
+                        </span>
+                      )}
+                    </summary>
+
+                    <div className="space-y-4 pt-3 border-t border-white/10">
+                      {/* 실제 재료 연결 체크리스트 */}
+                      {materialsChecklist.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                          {materialsChecklist.map((chk, idx) => (
+                            <div
+                              key={idx}
+                              className={`p-2.5 rounded-xl border ${
+                                chk.ready
+                                  ? "bg-emerald-500/10 border-emerald-400/25 text-emerald-100"
+                                  : "bg-black/25 border-white/10 text-white/60"
+                              }`}
+                            >
+                              <strong className="block">
+                                {chk.ready ? "✓ " : "○ "}
+                                {chk.label}
+                              </strong>
+                              <span className="text-[10.5px] opacity-80">{chk.detail}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* 직접 받은 정식 검사 결과 입력 */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-bold text-white/80">
+                            직접 해본 MBTI (선택)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={40}
+                            placeholder="예: INTJ"
+                            value={profile.knowMeMaterials?.externalTests?.mbti || ""}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              updateProfileAndSave((p) => ({
+                                ...p,
+                                knowMeMaterials: {
+                                  ...p.knowMeMaterials,
+                                  externalTests: {
+                                    ...p.knowMeMaterials.externalTests,
+                                    mbti: v,
+                                  },
+                                },
+                              }));
+                            }}
+                            className="w-full px-3 py-2 rounded-xl bg-black/35 border border-white/15 text-xs text-white placeholder:text-white/30 select-text"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-bold text-white/80">
+                            갤럽 강점 TOP 5 (선택)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            placeholder="예: 분석, 체계, 전략, 책임, 학습"
+                            value={profile.knowMeMaterials?.externalTests?.gallupTop5 || ""}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              updateProfileAndSave((p) => ({
+                                ...p,
+                                knowMeMaterials: {
+                                  ...p.knowMeMaterials,
+                                  externalTests: {
+                                    ...p.knowMeMaterials.externalTests,
+                                    gallupTop5: v,
+                                  },
+                                },
+                              }));
+                            }}
+                            className="w-full px-3 py-2 rounded-xl bg-black/35 border border-white/15 text-xs text-white placeholder:text-white/30 select-text"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-bold text-white/80">
+                            다른 검사 결과 (선택)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            placeholder="예: 에니어그램 5번, 홀랜드 IS"
+                            value={profile.knowMeMaterials?.externalTests?.other || ""}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              updateProfileAndSave((p) => ({
+                                ...p,
+                                knowMeMaterials: {
+                                  ...p.knowMeMaterials,
+                                  externalTests: {
+                                    ...p.knowMeMaterials.externalTests,
+                                    other: v,
+                                  },
+                                },
+                              }));
+                            }}
+                            className="w-full px-3 py-2 rounded-xl bg-black/35 border border-white/15 text-xs text-white placeholder:text-white/30 select-text"
+                          />
+                        </div>
+                      </div>
+
+                      {/* 평소 메모·일기 붙여 넣기 */}
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-bold text-white/80">
+                          나에 대해 적어 둔 메모·일기·직원 피드백 붙여 넣기 (선택 · 이름/전화번호는 자동 가림)
+                        </label>
+                        <textarea
+                          rows={3}
+                          maxLength={4000}
+                          placeholder="예: 직원들이 회의 때 너무 빨리 결론 난다고 했어요. 혼자 숫자 볼 때는 정말 재밌어요."
+                          value={profile.knowMeMaterials?.personalNotes || ""}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            updateProfileAndSave((p) => ({
+                              ...p,
+                              knowMeMaterials: {
+                                ...p.knowMeMaterials,
+                                personalNotes: v,
+                              },
+                            }));
+                          }}
+                          className="w-full p-3 rounded-xl bg-black/35 border border-white/15 text-xs text-white placeholder:text-white/30 select-text"
+                        />
+                      </div>
+
+                      {/* 꼬리물기 1개씩 질문 */}
+                      {currentFollowUp && (
+                        <div className="p-4 rounded-2xl bg-black/35 border border-emerald-400/25 space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <strong className="text-emerald-300">
+                              꼬리물기 질문 ({currentFollowUp.stepNumber} / {currentFollowUp.totalTarget}) · {currentFollowUp.category}
+                            </strong>
+                            <span className="text-white/45">
+                              언제든 멈추고 바로 분석하셔도 돼요
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-white leading-relaxed">
+                            {currentFollowUp.question}
+                          </p>
+                          <p className="text-[11px] text-white/50">{currentFollowUp.exampleAnswer}</p>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              maxLength={600}
+                              value={followUpDraft}
+                              onChange={(e) => setFollowUpDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleSubmitFollowUpAnswer();
+                                }
+                              }}
+                              placeholder="짧게 한 줄만 적어 주세요..."
+                              className="flex-1 px-3 py-2 rounded-xl bg-black/45 border border-white/15 text-xs text-white placeholder:text-white/30 select-text"
+                            />
+                            <button
+                              type="button"
+                              disabled={loadingFollowUp || !followUpDraft.trim()}
+                              onClick={handleSubmitFollowUpAnswer}
+                              className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-[#031C13] text-xs font-black cursor-pointer"
+                            >
+                              {loadingFollowUp ? "불러오는 중..." : "답 저장 · 다음 질문"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </details>
                 </div>
               )}
 
@@ -1914,6 +2247,19 @@ export default function CareerFinderStudio() {
               </div>
             )}
 
+            {/* ---------- TAB 2.5: 원장님 나 설명서 & 진화 (1판 → 2판 → 3판) ---------- */}
+            {activeTab === "manual" && (
+              <DirectorManualTab
+                report={report}
+                profile={profile}
+                currentReportId={currentReportId}
+                directorName={directorInfo.directorName}
+                clinicName={directorInfo.clinicName}
+                onReportEvolved={handleReportEvolved}
+                onAskBrain={handleAskBrainFromManual}
+              />
+            )}
+
             {/* ---------- TAB 3: 살아 있는 AI 두뇌 (단일 전용 문답 메뉴) ---------- */}
             {activeTab === "brain" && (
               <section className="p-6 rounded-3xl bg-white/[0.03] border border-emerald-400/25 space-y-5">
@@ -2456,6 +2802,11 @@ export default function CareerFinderStudio() {
                       <div className="space-y-1 min-w-0">
                         <div className="text-sm font-extrabold text-white flex items-center gap-2 flex-wrap">
                           <CheckCircle2 size={14} className="text-emerald-400 flex-shrink-0" />
+                          {item.editionNumber && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/35 text-amber-300 text-[10.5px] font-black">
+                              {item.editionNumber}판
+                            </span>
+                          )}
                           <span>
                             {item.topCareerTitle} ({item.weightedTotal}점)
                           </span>

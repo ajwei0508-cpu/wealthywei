@@ -68,6 +68,7 @@ export interface CareerFinderDnaLink {
   linked: boolean;
   reportId?: string;
   savedAt?: string;
+  editionNumber?: number;
   archetypeTitle: string;
   executiveSummary: string;
   keyHireRole: string;
@@ -76,6 +77,10 @@ export interface CareerFinderDnaLink {
   energyRechargers: string[];
   energyDrains: string[];
   topCluster?: string;
+  topDefenseTrap?: string;
+  realityGapHighlight?: string;
+  weeklyTop3?: string[];
+  trajectorySignal?: string;
   brainMemory: string[];
 }
 

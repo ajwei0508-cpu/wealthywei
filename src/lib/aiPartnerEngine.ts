@@ -34,6 +34,7 @@ import type { SmsSendLog } from "@/types/happycall";
 import { readWorkspaceFromStorage } from "@/lib/firstVisitServerAuth";
 import { getServerTransactions } from "@/lib/cardStorage";
 import { readDirectorPrivateStore } from "@/lib/career-finder/serverAuthStore";
+import { getEnergyKoreanLabels } from "@/lib/career-finder/engine/directorManualEngine";
 import { getNormalizedDonguibogamTotal } from "@/lib/aiFallback";
 import {
   DEFAULT_PARTNER_CHARACTER,
@@ -219,24 +220,63 @@ export async function loadCareerFinderDna(
     const cs = latest.report?.chairVerdict?.clinicStrategy;
     const ps = latest.report?.chairVerdict?.personalitySummary;
     const clusters = latest.report?.chairVerdict?.careerClusters;
+    const dm = latest.report?.directorManual;
     const prof = latest.profile;
 
-    const energyRechargers: string[] = Array.isArray(ps?.energyRechargers)
-      ? ps.energyRechargers.map(String).slice(0, 5)
+    const rawRechargeIds: string[] = Array.isArray(prof?.energy?.recharge)
+      ? prof.energy.recharge.map(String)
+      : Array.isArray(ps?.energyRechargers)
+      ? ps.energyRechargers.map(String)
       : Array.isArray(prof?.energyRechargers)
-      ? prof.energyRechargers.map(String).slice(0, 5)
+      ? prof.energyRechargers.map(String)
       : [];
-    const energyDrains: string[] = Array.isArray(ps?.energyDrains)
-      ? ps.energyDrains.map(String).slice(0, 5)
+    const rawDrainIds: string[] = Array.isArray(prof?.energy?.drain)
+      ? prof.energy.drain.map(String)
+      : Array.isArray(ps?.energyDrains)
+      ? ps.energyDrains.map(String)
       : Array.isArray(prof?.energyDrains)
-      ? prof.energyDrains.map(String).slice(0, 5)
+      ? prof.energyDrains.map(String)
       : [];
+
+    const energyRechargers = getEnergyKoreanLabels(rawRechargeIds, "recharge");
+    const energyDrains = getEnergyKoreanLabels(rawDrainIds, "drain");
+
+    const weeklyTop3Ids: string[] = Array.isArray(dm?.improvement20?.weeklyTop3Ids)
+      ? dm.improvement20.weeklyTop3Ids
+      : [];
+    const weeklyTop3: string[] = (Array.isArray(dm?.improvement20?.items) ? dm.improvement20.items : [])
+      .filter((it: any) => weeklyTop3Ids.includes(it.id))
+      .map((it: any) => String(it.title))
+      .slice(0, 3);
+
+    const topTrapObj = dm?.crisisBrakes?.top3CrisisTraps?.[0];
+    const topDefenseTrap = topTrapObj
+      ? `${topTrapObj.automaticHabit} — ${topTrapObj.lockMechanism}`
+      : undefined;
+
+    const highGap = (Array.isArray(dm?.realityMirror?.gaps) ? dm.realityMirror.gaps : []).find(
+      (g: any) => g.gapSeverity === "높음" || g.gapSeverity === "주의"
+    );
+    const realityGapHighlight = highGap
+      ? `${highGap.area}: ${highGap.observedReality}`
+      : undefined;
+
+    const firstSig = dm?.futureProjection?.trajectorySignals?.[0];
+    const trajectorySignal = firstSig
+      ? `${firstSig.signal} (${firstSig.currentStatus})`
+      : undefined;
 
     return {
       linked: true,
       reportId: String(latest.id || ""),
       savedAt: String(latest.savedAt || ""),
-      archetypeTitle: String(cs?.archetype?.title || "맞춤 경영 원장형"),
+      editionNumber: Number(latest.editionNumber ?? dm?.editionNumber) || 1,
+      archetypeTitle: String(
+        cs?.directorArchetype ||
+          cs?.archetype?.title ||
+          ps?.archetypeTitle ||
+          "맞춤 경영 원장형"
+      ),
       executiveSummary: String(cs?.executiveSummary || "").slice(0, 360),
       keyHireRole: String(cs?.keyHireRecommendation?.roleTitle || "핵심 보완 운영/상담 직원"),
       keyHireWhy: String(cs?.keyHireRecommendation?.whyNeeded || "").slice(0, 220),
@@ -244,6 +284,10 @@ export async function loadCareerFinderDna(
       energyRechargers,
       energyDrains,
       topCluster: String(clusters?.[0]?.clusterName || ""),
+      topDefenseTrap,
+      realityGapHighlight,
+      weeklyTop3,
+      trajectorySignal,
       brainMemory: Array.isArray(latest.brainMemory)
         ? latest.brainMemory.map(String).slice(-8)
         : [],
@@ -2717,7 +2761,7 @@ export async function generatePartnerChatReply(
     .join("\n");
 
   const personalityBlock = store.careerDna?.linked
-    ? `[직업 찾기 5단계 정밀 성향 자동 연동]\n유형: ${store.careerDna.archetypeTitle}\n핵심 요약: ${store.careerDna.executiveSummary}\n추천 보완 직원: ${store.careerDna.keyHireRole} (${store.careerDna.keyHireWhy})\n위임 범위: ${store.careerDna.delegationScope}\n힘이 나는 일: ${store.careerDna.energyRechargers.join(", ") || "분석완료"}\n금방 지치는 일(번아웃 주의): ${store.careerDna.energyDrains.join(", ") || "분석완료"}${store.careerDna.brainMemory.length > 0 ? `\n이전 대화 기억: ${store.careerDna.brainMemory.join(" / ")}` : ""}`
+    ? `[직업 찾기 나 설명서 ${store.careerDna.editionNumber || 1}판 자동 연동]\n유형: ${store.careerDna.archetypeTitle}\n핵심 요약: ${store.careerDna.executiveSummary}\n추천 보완 직원: ${store.careerDna.keyHireRole} (${store.careerDna.keyHireWhy})\n위임 범위: ${store.careerDna.delegationScope}\n힘이 나는 일: ${store.careerDna.energyRechargers.join(", ") || "분석완료"}\n금방 지치는 일(번아웃 주의): ${store.careerDna.energyDrains.join(", ") || "분석완료"}${store.careerDna.topDefenseTrap ? `\n위기 방어 브레이크: ${store.careerDna.topDefenseTrap}` : ""}${store.careerDna.realityGapHighlight ? `\n내 생각 vs 실제 한의원 틈: ${store.careerDna.realityGapHighlight}` : ""}${store.careerDna.weeklyTop3?.length ? `\n이번 주 먼저 고칠 Top 3: ${store.careerDna.weeklyTop3.join(" / ")}` : ""}${store.careerDna.trajectorySignal ? `\n미래 경로 신호: ${store.careerDna.trajectorySignal}` : ""}${store.careerDna.brainMemory.length > 0 ? `\n이전 대화 기억: ${store.careerDna.brainMemory.join(" / ")}` : ""}`
     : store.personality
     ? `성향 유형: ${store.personality.archetype}\n요약: ${store.personality.archetypeSummary}\n응대 가이드: ${store.personality.coachingGuide}\n특성 점수(100점 만점): 성장추진 ${store.personality.traits.growthDrive} / 재진집중 ${store.personality.traits.retentionFocus} / 위임수준 ${store.personality.traits.delegationLevel} / 진료몰입 ${store.personality.traits.clinicalFocus}`
     : "성향 진단 아직 미완료 (친절하고 간결한 일상 한국어로 답하고, '/career-finder' 직업 찾기를 마치면 5단계 정밀 성향이 자동 연동됨을 안내할 수 있음)";
