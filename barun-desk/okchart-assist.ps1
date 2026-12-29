@@ -64,7 +64,7 @@ function Find-OkchartProcess {
   $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object {
     $_.MainWindowHandle -ne 0 -and (
       $_.ProcessName -match '(?i)(okchart|okhan|okclinic|ok_chart)' -or
-      $_.MainWindowTitle -match '(?i)(okchart|ok\s*chart|오케이\s*차트|ok한의)'
+      $_.MainWindowTitle -match '(?i)(okchart|ok\s*chart|ok\s*차트|오케이\s*차트|ok한의)'
     )
   }
   return ($procs | Select-Object -First 1)

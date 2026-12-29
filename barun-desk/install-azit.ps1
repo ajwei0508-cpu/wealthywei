@@ -8,7 +8,34 @@ $sourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $installDir = Join-Path $env:LOCALAPPDATA 'AzitHelper'
 
 Write-Host ''
-Write-Host '🌿 [아지트] 한의원 오케이차트 자동 연결 설치를 시작합니다...' -ForegroundColor Green
+Write-Host '🌿 [아지트] 오케이차트 간편 자동 연결 설치를 시작합니다...' -ForegroundColor Green
+
+# 0. Cleanly stop any previous Azit / legacy Barun Desk processes holding port 4770
+try {
+  $selfPid = $PID
+  $parentPid = 0
+  try {
+    $me = Get-CimInstance Win32_Process -Filter "ProcessId=$selfPid" -ErrorAction SilentlyContinue
+    if ($me -and $me.ParentProcessId) { $parentPid = [int]$me.ParentProcessId }
+  } catch {}
+
+  $conns = Get-NetTCPConnection -LocalPort 4770 -State Listen -ErrorAction SilentlyContinue
+  foreach ($c in $conns) {
+    if ($c.OwningProcess -gt 0 -and $c.OwningProcess -ne $selfPid -and $c.OwningProcess -ne $parentPid) {
+      Stop-Process -Id $c.OwningProcess -Force -ErrorAction SilentlyContinue
+    }
+  }
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+    ($_.ProcessId -ne $selfPid) -and ($_.ProcessId -ne $parentPid) -and (
+      ($_.Name -ieq 'node.exe' -and $_.CommandLine -match 'azit-agent\.mjs|barun-desk\.mjs') -or
+      ($_.Name -ieq 'powershell.exe' -and $_.CommandLine -match '-File\s+.*azit-tray\.ps1') -or
+      ($_.Name -ieq 'wscript.exe' -and $_.CommandLine -match 'BarunDesk_실행')
+    )
+  } | ForEach-Object {
+    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+  }
+  Start-Sleep -Milliseconds 600
+} catch {}
 
 # 1. Verify or Auto-Install Node.js 18+ via winget
 function Find-NodeExe {
@@ -68,7 +95,6 @@ New-Item -ItemType Directory -Path (Join-Path $installDir 'assets') -Force | Out
 
 $filesToCopy = @(
   'azit-agent.mjs',
-  'barun-desk.mjs',
   'azit-boot.ps1',
   'azit-tray.ps1',
   'okchart-assist.ps1',
@@ -87,6 +113,11 @@ foreach ($asset in @('azit-icon.ico', 'azit-mascot.png')) {
   if (Test-Path $aSrc) {
     Copy-Item -Path $aSrc -Destination (Join-Path $installDir "assets\$asset") -Force
   }
+}
+# Clean up deprecated legacy barun-desk.mjs if present from an older install
+$legacyAgent = Join-Path $installDir 'barun-desk.mjs'
+if (Test-Path $legacyAgent) {
+  Remove-Item -Path $legacyAgent -Force -ErrorAction SilentlyContinue
 }
 
 # Clear Mark-of-the-Web so Defender/SmartScreen doesn't keep blocking scripts
@@ -129,12 +160,23 @@ if (-not $loadedCfg -and (Test-Path $cfgDest)) {
 }
 
 if ($loadedCfg) {
-  if (-not $loadedCfg.watchDir) {
-    $loadedCfg | Add-Member -NotePropertyName 'watchDir' -NotePropertyValue $watchDir -Force
-  }
-  if (-not $loadedCfg.emrMode) {
-    $loadedCfg | Add-Member -NotePropertyName 'emrMode' -NotePropertyValue 'okchart' -Force
-  }
+  $loadedCfg | Add-Member -NotePropertyName 'watchDir' -NotePropertyValue $watchDir -Force
+  $loadedCfg | Add-Member -NotePropertyName 'emrMode' -NotePropertyValue 'okchart' -Force
+  $loadedCfg | Add-Member -NotePropertyName 'watchDownloads' -NotePropertyValue $true -Force
+  $loadedCfg | Add-Member -NotePropertyName 'okchartAssist' -NotePropertyValue ([ordered]@{
+    enabled = $false
+    buttonName = ''
+    windowTitleHint = 'OK차트'
+    idleGuardSeconds = 10
+  }) -Force
+  $loadedCfg | Add-Member -NotePropertyName 'sigma' -NotePropertyValue ([ordered]@{
+    enabled = $false
+    serverUrl = ''
+    apiKey = ''
+    lookbackDays = 14
+    futureReservationDays = 14
+    intervalMinutes = 10
+  }) -Force
   $jsonOut = $loadedCfg | ConvertTo-Json -Depth 5
   [System.IO.File]::WriteAllText($cfgDest, $jsonOut + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
   # Restrict config file permissions strictly to current Windows user

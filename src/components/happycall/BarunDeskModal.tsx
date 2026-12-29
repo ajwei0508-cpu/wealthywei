@@ -70,7 +70,6 @@ export default function BarunDeskModal({
   const [working, setWorking] = useState(false);
   const [downloadingZip, setDownloadingZip] = useState(false);
   const [remoteBusy, setRemoteBusy] = useState(false);
-  const [guideTab, setGuideTab] = useState<"okchart" | "sigma">("okchart");
 
   const activeCmd = status?.agentChannel?.activeCommand || null;
 
@@ -236,16 +235,16 @@ export default function BarunDeskModal({
       watchDownloads: true,
       noSleepEnabled: false,
       pollIntervalMs: 2000,
-      sourceLabel: "아지트 PC",
+      sourceLabel: "아지트",
       okchartAssist: {
         enabled: false,
         buttonName: "",
-        windowTitleHint: "OKChart",
+        windowTitleHint: "OK차트",
         idleGuardSeconds: 10,
       },
       sigma: {
         enabled: false,
-        serverUrl: "https://192.168.45.146:57443",
+        serverUrl: "",
         apiKey: "",
         lookbackDays: 14,
         futureReservationDays: 14,
@@ -284,7 +283,7 @@ export default function BarunDeskModal({
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
-                휴대폰 버튼 1번으로 1·2·3단계 오케이차트 안전 수집 + 개인정보 PC 사전 보호
+                설치 한 번이면 오케이차트 엑셀 저장 즉시 1초 자동 연동 · 민감정보 PC 사전 차단
               </p>
             </div>
           </div>
@@ -324,7 +323,7 @@ export default function BarunDeskModal({
                   className="py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
                 >
                   {remoteBusy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                  지금 오케이차트 최신화 (1·2·3단계)
+                  지금 오케이차트 동기화 요청
                 </button>
                 <button
                   type="button"
@@ -333,7 +332,7 @@ export default function BarunDeskModal({
                   className="py-3 px-4 rounded-2xl bg-white/10 hover:bg-white/15 border border-emerald-400/30 text-emerald-100 font-black text-xs sm:text-sm flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <FolderSearch size={15} />
-                  저장된 폴더만 즉시 확인
+                  아지트 폴더 즉시 확인
                 </button>
               </div>
 
@@ -399,90 +398,37 @@ export default function BarunDeskModal({
             </div>
           )}
 
-          {/* Step-by-Step Guide Tabs (OKChart FIRST!) */}
+          {/* Ultra-Simple 2-Step OKChart Guide */}
           <div className="bg-[#06291D] border border-white/10 rounded-3xl p-5 space-y-3.5">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setGuideTab("okchart")}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black border transition-all ${
-                  guideTab === "okchart"
-                    ? "bg-emerald-500/25 border-emerald-400/50 text-emerald-200"
-                    : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
-                }`}
-              >
-                오케이차트 · 한의사랑 (3단계 안심 수집 · 기본)
-              </button>
-              <button
-                type="button"
-                onClick={() => setGuideTab("sigma")}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black border transition-all ${
-                  guideTab === "sigma"
-                    ? "bg-emerald-500/25 border-emerald-400/50 text-emerald-200"
-                    : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
-                }`}
-              >
-                시그마 차트 함께 사용 시 (무클릭)
-              </button>
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-sm font-black text-white">오케이차트 연동 방법 (단 2단계)</h4>
+              <span className="text-[11px] font-bold text-emerald-300">
+                주민번호·보험증번호 PC 사전 삭제
+              </span>
             </div>
 
-            {guideTab === "okchart" ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {[
-                  {
-                    step: "1단계 · 즉시 감지",
-                    title: "저장 1초 만에 자동 수집",
-                    desc: "오케이차트 [엑셀 저장] 시 바탕화면 [아지트] 폴더나 다운로드 폴더에 저장되면 1초 만에 안전 반영됩니다.",
-                  },
-                  {
-                    step: "2단계 · 자동 도우미",
-                    title: "유휴 시간 직접 버튼 클릭",
-                    desc: "PC 아지트 설정에서 [오케이차트 버튼 학습 (3초)]을 켜두면 직원이 안 쓰는 틈에 아지트가 직접 저장합니다.",
-                  },
-                  {
-                    step: "3단계 · 안전 알림",
-                    title: "잠금·진료 중 데스크 안내",
-                    desc: "화면이 잠겨 있거나 진료 중이면 방해하지 않고 데스크 알림을 띄워 저장 즉시 휴대폰에 완료 보고합니다.",
-                  },
-                ].map((item) => (
-                  <div key={item.step} className="bg-[#021810]/70 border border-emerald-500/20 rounded-2xl p-3.5 space-y-1.5">
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                      {item.step}
-                    </span>
-                    <div className="text-xs font-black text-white">{item.title}</div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">{item.desc}</p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {[
-                  {
-                    step: "1단계",
-                    title: "PC 아지트 설정 열기",
-                    desc: "바탕화면 [아지트] 아이콘 → [⚙️ 연결·자동저장 설정]으로 들어가세요.",
-                  },
-                  {
-                    step: "2단계",
-                    title: "시그마 차트 스위치 켜기",
-                    desc: "[시그마 차트 함께 사용] 스위치를 켜고 시그마 주소와 키를 입력 후 저장하세요.",
-                  },
-                  {
-                    step: "3단계",
-                    title: "10분마다 무클릭 자동",
-                    desc: "PC만 켜져 있으면 내원자·예약자가 10분마다 클릭 0번으로 자동 반영됩니다.",
-                  },
-                ].map((item) => (
-                  <div key={item.step} className="bg-[#021810]/70 border border-emerald-500/20 rounded-2xl p-3.5 space-y-1.5">
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                      {item.step}
-                    </span>
-                    <div className="text-xs font-black text-white">{item.title}</div>
-                    <p className="text-[11px] text-slate-300 leading-relaxed">{item.desc}</p>
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                {
+                  step: "1단계 · 한 번만 설치",
+                  title: "아지트 원클릭 설치",
+                  desc: "위 설치 파일을 받아 압축을 풀고 [아지트_원클릭설치.bat]만 더블클릭하면 바탕화면에 아지트 아이콘과 [아지트] 폴더가 자동 생성됩니다.",
+                },
+                {
+                  step: "2단계 · 평소처럼 저장",
+                  title: "오케이차트 엑셀 저장 → 자동 연동",
+                  desc: "오케이차트에서 평소처럼 [엑셀 저장] 후 바탕화면 [아지트] 폴더나 다운로드 폴더에 저장하면 1초 만에 아지트로 자동 반영됩니다.",
+                },
+              ].map((item) => (
+                <div key={item.step} className="bg-[#021810]/70 border border-emerald-500/20 rounded-2xl p-4 space-y-1.5">
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                    {item.step}
+                  </span>
+                  <div className="text-xs font-black text-white">{item.title}</div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">{item.desc}</p>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Token Management Box */}

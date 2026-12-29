@@ -110,7 +110,6 @@ function buildZipArchive(entries: ZipEntry[]): Buffer {
 
 const PACKAGE_FILES = [
   "azit-agent.mjs",
-  "barun-desk.mjs",
   "azit-boot.ps1",
   "azit-tray.ps1",
   "okchart-assist.ps1",
@@ -150,16 +149,16 @@ export async function GET(req: NextRequest) {
       watchDownloads: true,
       noSleepEnabled: false,
       pollIntervalMs: 2000,
-      sourceLabel: auth.clinicName ? `${auth.clinicName} (아지트 PC)` : "아지트 PC",
+      sourceLabel: auth.clinicName ? `${auth.clinicName} (아지트)` : "아지트 PC",
       okchartAssist: {
         enabled: false,
         buttonName: "",
-        windowTitleHint: "OKChart",
+        windowTitleHint: "OK차트",
         idleGuardSeconds: 10,
       },
       sigma: {
         enabled: false,
-        serverUrl: "https://192.168.45.146:57443",
+        serverUrl: "",
         apiKey: "",
         lookbackDays: 14,
         futureReservationDays: 14,

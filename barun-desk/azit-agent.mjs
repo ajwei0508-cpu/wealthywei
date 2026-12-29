@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const AGENT_VERSION = "3.0.0";
+const AGENT_VERSION = "3.1.0";
 const ALLOWED_EXTS = new Set([".xlsx", ".xls", ".csv"]);
 const CONFIG_PATH = path.join(__dirname, "azit-config.json");
 const LEGACY_CONFIG_PATH = path.join(__dirname, "barun-desk-config.json");
@@ -510,7 +510,7 @@ function launchPersistentTrayHost() {
         "-IconPath",
         icoPath,
       ],
-      { detached: true, stdio: "ignore", windowsHide: true }
+      { detached: false, stdio: "ignore", windowsHide: true }
     );
     trayChildProcess.unref();
   } catch (err) {
@@ -573,7 +573,7 @@ function openCockpitAppWindow() {
         [
           `--app=${COCKPIT_URL}`,
           `--user-data-dir=${profileDir}`,
-          "--window-size=540,840",
+          "--window-size=480,760",
         ],
         { detached: true, stdio: "ignore", windowsHide: false }
       );
@@ -1121,7 +1121,7 @@ function tryImportFromDownloads() {
 }
 
 // ============================================================================
-// Luxury AZIT Mascot Cockpit HTML (OKChart-First + CSRF Protected)
+// Ultra-Simple AZIT Mascot Cockpit HTML (OKChart-Only + Pickle Cream Aesthetic)
 // ============================================================================
 function renderCockpitHtml() {
   return `<!doctype html>
@@ -1129,323 +1129,264 @@ function renderCockpitHtml() {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>아지트 — 한의원 오케이차트 자동 연결</title>
+  <title>아지트 — 오케이차트 간편 연동</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <style>
     :root {
-      --bg: #021810;
-      --card: #06291D;
-      --card-hi: #0A3727;
-      --border: rgba(52, 211, 153, 0.2);
+      --bg: #F6F4EF;
+      --card: #FFFFFF;
+      --soft: #F2F2F5;
+      --border: rgba(0, 0, 0, 0.07);
+      --text: #111111;
+      --muted: #6B7280;
       --emerald: #10B981;
-      --mint: #4ADE80;
-      --mint-soft: #A7F3D0;
-      --gold: #FBBF24;
-      --text: #F0FDF4;
-      --muted: #94A3B8;
-      --rose: #FB7185;
+      --emerald-bg: #ECFDF5;
+      --emerald-text: #047857;
+      --amber-bg: #FFFBEB;
+      --amber-text: #B45309;
+      --rose-bg: #FFF1F2;
+      --rose-text: #BE123C;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 16px;
-      background: radial-gradient(circle at top right, #083B28 0%, var(--bg) 64%);
+      margin: 0; padding: 18px 16px;
+      background: linear-gradient(180deg, #EFECE4 0%, var(--bg) 100%);
       color: var(--text);
-      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', -apple-system, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
       min-height: 100vh;
     }
-    .wrap { max-width: 500px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .wrap { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+
     .header {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 16px; border-radius: 20px;
-      background: linear-gradient(135deg, rgba(16,185,129,0.2), rgba(6,41,29,0.95));
-      border: 1px solid rgba(74, 222, 128, 0.32);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      padding: 14px 16px; border-radius: 22px;
+      background: var(--card); border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .mascot-logo {
-      width: 48px; height: 48px; border-radius: 14px; overflow: hidden;
-      border: 1.5px solid rgba(74, 222, 128, 0.45);
-      box-shadow: 0 0 22px rgba(16, 185, 129, 0.32);
-      background: #EFECE6; flex-shrink: 0;
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .mascot {
+      width: 48px; height: 48px; border-radius: 16px; overflow: hidden;
+      background: #EFECE6; border: 1px solid rgba(0,0,0,0.06); flex-shrink: 0;
     }
-    .mascot-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .title { font-size: 18px; font-weight: 900; letter-spacing: -0.3px; }
-    .sub { font-size: 11px; color: var(--mint-soft); opacity: 0.9; margin-top: 2px; }
+    .mascot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .title { font-size: 18px; font-weight: 800; letter-spacing: -0.4px; }
+    .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
     .pill {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 800;
-      border: 1px solid rgba(74, 222, 128, 0.4); background: rgba(16, 185, 129, 0.18); color: #86EFAC;
-      white-space: nowrap;
+      padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      background: var(--emerald-bg); color: var(--emerald-text); white-space: nowrap; flex-shrink: 0;
     }
-    .pill.warn { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.14); color: #FDE68A; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px var(--mint); animation: pulse 1.8s infinite; }
-    .pill.warn .dot { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
-    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.82); } }
+    .pill.warn { background: var(--amber-bg); color: var(--amber-text); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); animation: pulse 1.8s infinite; }
+    .pill.warn .dot { background: #F59E0B; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
     .card {
       background: var(--card); border: 1px solid var(--border);
-      border-radius: 18px; padding: 14px 16px;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+      border-radius: 22px; padding: 15px 16px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.04);
     }
     .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .stat-box {
-      background: rgba(2, 24, 16, 0.58); border: 1px solid rgba(255,255,255,0.07);
-      border-radius: 14px; padding: 10px 12px;
-    }
-    .stat-label { font-size: 10px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
-    .stat-val { font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stat-val.ok { color: #6EE7B7; }
-    .stat-val.off { color: #CBD5E1; }
-    .stat-val.err { color: #FDA4AF; }
-    .stat-val.gold { color: #FDE68A; }
+    .stat-box { background: #F8F8FA; border-radius: 15px; padding: 11px 12px; }
+    .stat-label { font-size: 10.5px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+    .stat-val { font-size: 13px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stat-val.ok { color: var(--emerald-text); }
+    .stat-val.wait { color: #4B5563; }
 
     .primary-cta {
       width: 100%; border: none; cursor: pointer;
-      padding: 15px 18px; border-radius: 16px;
-      background: linear-gradient(135deg, #34D399 0%, #10B981 55%, #059669 100%);
-      color: #022C22; font-size: 15px; font-weight: 900; letter-spacing: -0.2px;
+      height: 52px; border-radius: 999px;
+      background: #111111; color: #FFFFFF;
+      font-size: 15px; font-weight: 700; letter-spacing: -0.2px;
       display: flex; align-items: center; justify-content: center; gap: 8px;
-      box-shadow: 0 10px 26px rgba(16, 185, 129, 0.36);
-      transition: transform 0.12s ease, filter 0.15s ease;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
+      transition: transform 0.12s ease, background 0.15s ease;
     }
-    .primary-cta:hover { filter: brightness(1.07); transform: translateY(-1px); }
-    .primary-cta:disabled { opacity: 0.6; cursor: wait; }
+    .primary-cta:hover { background: #2C2C2E; transform: translateY(-1px); }
+    .primary-cta:disabled { opacity: 0.55; cursor: wait; }
 
-    .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .act-btn {
-      border: 1px solid rgba(255,255,255,0.1); background: var(--card-hi);
-      color: #F0FDF4; border-radius: 14px; padding: 11px 10px;
-      font-size: 12px; font-weight: 800; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; gap: 6px;
-      transition: background 0.15s ease, border-color 0.15s ease;
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-top: 10px; }
+    .sub-btn {
+      border: 1px solid var(--border); background: #F8F8FA; color: #1F2937;
+      border-radius: 14px; padding: 10px 6px; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; text-align: center; transition: background 0.15s ease;
     }
-    .act-btn:hover { background: #0E4A35; border-color: rgba(74, 222, 128, 0.45); }
-    .act-btn.on { border-color: rgba(74, 222, 128, 0.5); background: rgba(16, 185, 129, 0.22); color: #86EFAC; }
+    .sub-btn:hover { background: #ECECF0; }
+    .sub-btn.on { background: var(--emerald-bg); color: var(--emerald-text); border-color: rgba(16,185,129,0.28); }
 
     .toast {
-      display: none; padding: 11px 14px; border-radius: 12px; font-size: 12px; font-weight: 700; line-height: 1.45;
-      background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(74, 222, 128, 0.5); color: #D1FAE5;
+      display: none; padding: 11px 14px; border-radius: 14px; font-size: 12px; font-weight: 700; line-height: 1.45;
+      background: var(--emerald-bg); color: var(--emerald-text); border: 1px solid rgba(16,185,129,0.25);
     }
-    .toast.err { background: rgba(244, 63, 94, 0.2); border-color: rgba(251, 113, 133, 0.5); color: #FFE4E6; }
+    .toast.err { background: var(--rose-bg); color: var(--rose-text); border-color: rgba(244,63,94,0.25); }
 
-    .section-title {
-      font-size: 12px; font-weight: 900; color: var(--mint-soft);
-      display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+    .steps { display: flex; flex-direction: column; gap: 8px; }
+    .step-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #374151; line-height: 1.45; }
+    .step-num {
+      width: 22px; height: 22px; border-radius: 999px; background: #111111; color: #FFFFFF;
+      font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
-    .log-list { display: flex; flex-direction: column; gap: 7px; max-height: 185px; overflow-y: auto; }
-    .log-item {
-      padding: 9px 11px; border-radius: 12px; background: rgba(2, 24, 16, 0.65);
-      border: 1px solid rgba(255,255,255,0.06);
+    .step-num.green { background: var(--emerald); }
+
+    .sec-head {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; font-weight: 800; color: #374151; margin-bottom: 10px;
     }
-    .log-top { display: flex; justify-content: space-between; font-size: 11px; font-weight: 800; }
-    .log-top.ok { color: #6EE7B7; }
-    .log-top.err { color: #FDA4AF; }
-    .log-time { color: var(--muted); font-weight: 400; font-size: 10px; }
-    .log-desc { font-size: 11px; color: #CBD5E1; margin-top: 3px; line-height: 1.4; }
+    .log-list { display: flex; flex-direction: column; gap: 6px; max-height: 155px; overflow-y: auto; }
+    .log-item { padding: 9px 11px; border-radius: 13px; background: #F8F8FA; }
+    .log-top { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; }
+    .log-top.ok { color: var(--emerald-text); }
+    .log-top.err { color: var(--rose-text); }
+    .log-time { color: var(--muted); font-weight: 500; font-size: 10.5px; }
+    .log-desc { font-size: 11.5px; color: #4B5563; margin-top: 2px; line-height: 1.4; }
 
     .settings-panel { display: none; flex-direction: column; gap: 10px; }
     .settings-panel.open { display: flex; }
-    .field label { display: block; font-size: 11px; font-weight: 700; color: var(--mint-soft); margin-bottom: 4px; }
+    .field label { display: block; font-size: 11px; font-weight: 700; color: #4B5563; margin-bottom: 4px; }
     .field input {
-      width: 100%; padding: 9px 11px; border-radius: 10px;
-      background: rgba(2, 24, 16, 0.85); border: 1px solid rgba(255,255,255,0.14);
-      color: #fff; font-size: 12px; outline: none;
+      width: 100%; padding: 9px 11px; border-radius: 11px;
+      background: #F8F8FA; border: 1px solid rgba(0,0,0,0.1);
+      color: var(--text); font-size: 12px; outline: none;
     }
-    .field input:focus { border-color: var(--mint); }
-    .row { display: flex; gap: 6px; align-items: center; }
-    .mini-btn {
-      padding: 6px 10px; border-radius: 10px; cursor: pointer;
-      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
-      color: #D1FAE5; font-size: 11px; font-weight: 800;
-    }
-    .mini-btn:hover { background: rgba(16,185,129,0.22); border-color: rgba(74,222,128,0.5); }
+    .field input:focus { border-color: #111; background: #fff; }
     .toggle-row {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 12px; border-radius: 12px; background: rgba(2, 24, 16, 0.55);
-      border: 1px solid rgba(255,255,255,0.08); font-size: 12px; font-weight: 800;
+      padding: 10px 12px; border-radius: 13px; background: #F8F8FA; font-size: 12px; font-weight: 700;
     }
-    .toggle-sub { font-size: 10px; color: var(--muted); font-weight: 400; margin-top: 2px; }
-    .guide-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-    .guide-tab {
-      flex: 1; padding: 7px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
-      background: rgba(255,255,255,0.04); color: #CBD5E1; font-size: 11px; font-weight: 800; cursor: pointer;
+    .toggle-sub { font-size: 10.5px; color: var(--muted); font-weight: 500; margin-top: 2px; }
+    .mini-btn {
+      padding: 6px 10px; border-radius: 999px; cursor: pointer;
+      background: #F2F2F5; border: none; color: #111; font-size: 11px; font-weight: 700;
     }
-    .guide-tab.active { background: rgba(16,185,129,0.22); border-color: rgba(74,222,128,0.5); color: #86EFAC; }
-    .guide-body { font-size: 11.5px; line-height: 1.65; color: #D1FAE5; background: rgba(2,24,16,0.55); padding: 10px 12px; border-radius: 12px; }
-    .guide-body b { color: #4ADE80; }
+    .mini-btn:hover { background: #E5E5EA; }
 
     .footer {
       display: flex; justify-content: space-between; align-items: center;
-      font-size: 11px; color: var(--muted); padding: 2px 4px 8px;
+      font-size: 11px; color: var(--muted); padding: 2px 6px 8px;
     }
     .link-btn {
-      background: none; border: none; color: #94A3B8; font-size: 11px; cursor: pointer;
-      text-decoration: underline; padding: 4px;
+      background: none; border: none; color: var(--muted); font-size: 11px;
+      cursor: pointer; text-decoration: underline; padding: 4px;
     }
-    .link-btn.danger:hover { color: #FDA4AF; }
+    .link-btn:hover { color: #111; }
+    .link-btn.danger:hover { color: var(--rose-text); }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="header">
       <div class="brand">
-        <div class="mascot-logo">
+        <div class="mascot">
           <img src="/azit-mascot.png" alt="아지트" />
         </div>
-        <div>
+        <div style="min-width:0">
           <div class="title">아지트</div>
-          <div class="sub" id="clinicLabel">한의원 연결 확인 중...</div>
+          <div class="sub" id="clinicLabel">연결 확인 중...</div>
         </div>
       </div>
-      <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">작동 중</span></div>
+      <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">연결됨</span></div>
     </div>
 
     <div class="toast" id="toastBox"></div>
 
+    <!-- Simple 2-Card Status -->
     <div class="card">
       <div class="status-grid">
         <div class="stat-box">
-          <div class="stat-label">📱 휴대폰 원격 연결</div>
-          <div class="stat-val" id="azitStat">확인 중...</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">🩺 오케이차트 상태</div>
+          <div class="stat-label">오케이차트</div>
           <div class="stat-val" id="okchartStat">확인 중...</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">📂 자동 감시 폴더</div>
+          <div class="stat-label">연동 폴더 · 예약 제외</div>
           <div class="stat-val ok" id="folderStat">바탕화면\\아지트</div>
         </div>
-        <div class="stat-box">
-          <div class="stat-label">📅 예약자 자동 제외</div>
-          <div class="stat-val ok" id="resvStat">0명 활성</div>
-        </div>
       </div>
     </div>
 
+    <!-- 1-Click Sync + 3 Clean Shortcuts -->
     <div class="card">
       <button class="primary-cta" id="syncNowBtn" onclick="runSyncNow()">
-        <span id="syncBtnLabel">지금 바로 오케이차트 동기화</span>
+        <span id="syncBtnLabel">지금 오케이차트 동기화</span>
       </button>
+      <div class="btn-row">
+        <button class="sub-btn" onclick="openFolder()">📂 아지트 폴더</button>
+        <button class="sub-btn" onclick="openWeb()">🌐 아지트 웹</button>
+        <button class="sub-btn" id="startupBtn" onclick="toggleStartup()">⚡ 자동실행</button>
+      </div>
     </div>
 
-    <div class="action-grid">
-      <button class="act-btn" onclick="openWeb()">📱 아지트 웹 열기</button>
-      <button class="act-btn" onclick="openFolder()">📂 바탕화면 [아지트] 열기</button>
-      <button class="act-btn" id="startupBtn" onclick="toggleStartup()">⚡ 시작시 자동실행: 확인중</button>
-      <button class="act-btn" onclick="toggleSettings()">⚙️ 연결 · 자동저장 설정</button>
-    </div>
-
-    <div class="card settings-panel" id="settingsPanel">
-      <div class="section-title">
-        <span>⚙️ 오케이차트 · 원격 연결 설정</span>
-        <div class="row">
-          <button class="mini-btn" onclick="learnOkchartButton()">🎯 오케이차트 버튼 학습 (3초)</button>
-          <button class="mini-btn" onclick="importDownloads()">📥 설정 불러오기</button>
-        </div>
-      </div>
-
-      <div class="toggle-row">
-        <div>
-          <div>📂 다운로드 폴더 스마트 감지</div>
-          <div class="toggle-sub">오케이차트 엑셀을 다운로드에 저장해도 1초 만에 자동 수집 (통장·급여 제외)</div>
-        </div>
-        <input id="inpWatchDownloads" type="checkbox" style="width:18px;height:18px;accent-color:#10B981;" />
-      </div>
-
-      <div class="toggle-row">
-        <div>
-          <div>🤖 2단계: 오케이차트 [엑셀 저장] 자동 클릭 도우미</div>
-          <div class="toggle-sub">휴대폰 요청 시 직원이 마우스를 안 쓰는 틈에 직접 버튼 클릭 (ESC 취소 가능)</div>
-        </div>
-        <input id="inpOkAssist" type="checkbox" style="width:18px;height:18px;accent-color:#10B981;" />
-      </div>
-
-      <div class="field">
-        <label>오케이차트 엑셀 저장 버튼 이름 (비우면 자동 탐색 · 위 [버튼 학습]으로 확인)</label>
-        <input id="inpOkButtonName" placeholder="예: 엑셀저장 또는 엑셀변환 (비워두면 자동)" />
-      </div>
-
-      <div class="toggle-row">
-        <div>
-          <div>🔋 진료시간(08:30~20:00) 컴퓨터 절전 방지</div>
-          <div class="toggle-sub">모니터는 꺼져도 본체가 잠들지 않아 휴대폰 원격 연결 유지</div>
-        </div>
-        <input id="inpNoSleep" type="checkbox" style="width:18px;height:18px;accent-color:#10B981;" />
-      </div>
-
-      <div class="field">
-        <label>감시 폴더 경로</label>
-        <input id="inpWatchDir" />
-      </div>
-
-      <div class="field">
-        <label>아지트 서버 주소</label>
-        <input id="inpServerUrl" placeholder="https://wealthywei.vercel.app" />
-      </div>
-      <div class="field">
-        <label>한의원 전용 연동 열쇠 (웹에서 자동 발급됨)</label>
-        <input id="inpToken" type="password" placeholder="azit_pc_..." />
-      </div>
-
-      <div class="toggle-row">
-        <div>
-          <div>🏥 시그마 차트 함께 사용 (선택)</div>
-          <div class="toggle-sub">시그마 차트도 함께 쓰는 한의원만 켜세요</div>
-        </div>
-        <input id="inpSigmaEnabled" type="checkbox" style="width:18px;height:18px;accent-color:#10B981;" />
-      </div>
-      <div id="sigmaFields" style="display:none;flex-direction:column;gap:8px;">
-        <div class="field">
-          <label>시그마 차트 주소</label>
-          <input id="inpSigmaUrl" placeholder="https://192.168.45.146:57443" />
-        </div>
-        <div class="field">
-          <label>시그마 연동 키</label>
-          <input id="inpSigmaKey" type="password" placeholder="sigma_..." />
-        </div>
-      </div>
-
-      <button class="primary-cta" style="padding:11px;font-size:13px;" onclick="saveSettings()">
-        ✅ 설정 저장 & 연결 확인
-      </button>
-    </div>
-
+    <!-- Ultra-Simple 2-Step OKChart Guide -->
     <div class="card">
-      <div class="section-title">
-        <span>📋 최근 자동 동기화 · 원격 요청 기록</span>
-        <span id="nextSyncInfo" style="font-size:10px;color:#94A3B8;font-weight:400;"></span>
+      <div class="sec-head"><span>오케이차트 연동 방법 (2단계 끝)</span></div>
+      <div class="steps">
+        <div class="step-row">
+          <span class="step-num">1</span>
+          <span>오케이차트에서 환자·예약 목록 <b>[엑셀 저장]</b> 클릭</span>
+        </div>
+        <div class="step-row">
+          <span class="step-num green">2</span>
+          <span>바탕화면 <b>[아지트]</b> 폴더(또는 다운로드)에 저장 → <b>1초 자동 연동!</b></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Sync Log -->
+    <div class="card">
+      <div class="sec-head">
+        <span>최근 연동 기록</span>
+        <span id="nextSyncInfo" style="font-size:10.5px;color:#6B7280;font-weight:500;"></span>
       </div>
       <div class="log-list" id="logList">
-        <div style="text-align:center;color:#64748B;font-size:11px;padding:16px 0;">
+        <div style="text-align:center;color:#9CA3AF;font-size:11.5px;padding:14px 4px;">
           기록을 불러오는 중입니다...
         </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="section-title"><span>💡 오케이차트 초간단 사용법</span></div>
-      <div class="guide-tabs">
-        <button class="guide-tab active" id="tabOk" onclick="showGuide('ok')">🩺 오케이차트 (추천)</button>
-        <button class="guide-tab" id="tabRemote" onclick="showGuide('remote')">📱 휴대폰 원격 수집</button>
+    <!-- Collapsible Minimal Advanced Settings -->
+    <div class="card settings-panel" id="settingsPanel">
+      <div class="sec-head">
+        <span>연결 설정</span>
+        <button class="mini-btn" onclick="importDownloads()">다운로드 설정 불러오기</button>
       </div>
-      <div class="guide-body" id="guideBody"></div>
+
+      <div class="toggle-row">
+        <div>
+          <div>다운로드 폴더 자동 감지</div>
+          <div class="toggle-sub">오케이차트 엑셀을 다운로드에 저장해도 1초 자동 연동</div>
+        </div>
+        <input id="inpWatchDownloads" type="checkbox" style="width:18px;height:18px;accent-color:#10B981;" />
+      </div>
+
+      <div class="field">
+        <label>오케이차트 연동 폴더</label>
+        <input id="inpWatchDir" />
+      </div>
+      <div class="field">
+        <label>아지트 서버 주소</label>
+        <input id="inpServerUrl" placeholder="https://wealthywei.vercel.app" />
+      </div>
+      <div class="field">
+        <label>한의원 전용 연동 키</label>
+        <input id="inpToken" type="password" placeholder="barun_desk_..." />
+      </div>
+
+      <button class="primary-cta" style="height:44px;font-size:13.5px;" onclick="saveSettings()">
+        설정 저장 및 연결 확인
+      </button>
     </div>
 
     <div class="footer">
-      <span>창을 닫아도 시계 옆 아지트 아이콘에서 계속 켜져 있습니다.</span>
-      <button class="link-btn danger" onclick="shutdownApp()">완전 종료</button>
+      <button class="link-btn" onclick="toggleSettings()">연결 설정</button>
+      <span>창을 닫아도 시계 옆 마스코트에서 계속 작동합니다</span>
+      <button class="link-btn danger" onclick="shutdownApp()">종료</button>
     </div>
   </div>
 
   <script>
     const CSRF_TOKEN = ${JSON.stringify(LOCAL_CSRF_TOKEN)};
     let lastState = null;
-
-    const GUIDES = {
-      ok: '<b>1)</b> 오케이차트에서 <b>[엑셀 저장]</b>을 누를 때 바탕화면 <b>[아지트]</b> 폴더(또는 다운로드 폴더)에 저장하세요.<br><b>2)</b> 저장 즉시 <b>1초 만에</b> 민감한 개인정보(주민번호·보험증번호 등)는 보호 처리되고 아지트로 올라갑니다.<br><b>3)</b> 파일명에 <b>"예약"</b>이 들어가면 이미 예약된 환자분은 해피콜에서 자동으로 빠집니다.',
-      remote: '<b>1)</b> 밖에서 휴대폰으로 아지트에 들어가 <b>[지금 차트 최신화하기]</b>를 누르세요.<br><b>2)</b> 이 PC의 아지트가 3초 안에 받아 <b>1단계(최근 파일) → 2단계(오케이차트 자동 저장) → 3단계(데스크 알림)</b> 순서대로 처리합니다.<br><b>3)</b> 화면이 잠겨 있어도 직원이 저장만 누르면 휴대폰에 바로 완료 보고가 뜹니다.'
-    };
 
     function apiFetch(url, opts = {}) {
       const headers = Object.assign({ 'X-Azit-Local-Token': CSRF_TOKEN }, opts.headers || {});
@@ -1458,18 +1399,8 @@ function renderCockpitHtml() {
       el.className = isErr ? 'toast err' : 'toast';
       el.style.display = 'block';
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 5500);
+      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 5000);
     }
-
-    function showGuide(kind) {
-      document.getElementById('tabOk').className = kind === 'ok' ? 'guide-tab active' : 'guide-tab';
-      document.getElementById('tabRemote').className = kind === 'remote' ? 'guide-tab active' : 'guide-tab';
-      document.getElementById('guideBody').innerHTML = GUIDES[kind];
-    }
-
-    document.getElementById('inpSigmaEnabled').addEventListener('change', function(e) {
-      document.getElementById('sigmaFields').style.display = e.target.checked ? 'flex' : 'none';
-    });
 
     function toggleSettings() {
       const p = document.getElementById('settingsPanel');
@@ -1484,33 +1415,16 @@ function renderCockpitHtml() {
       document.getElementById('inpToken').value = d.syncToken || '';
       document.getElementById('inpWatchDir').value = d.watchDir || '';
       document.getElementById('inpWatchDownloads').checked = d.watchDownloads !== false;
-      document.getElementById('inpOkAssist').checked = Boolean(d.okchartAssist?.enabled);
-      document.getElementById('inpOkButtonName').value = d.okchartAssist?.buttonName || '';
-      document.getElementById('inpNoSleep').checked = Boolean(d.noSleepEnabled);
-      document.getElementById('inpSigmaEnabled').checked = Boolean(d.sigma?.enabled);
-      document.getElementById('sigmaFields').style.display = d.sigma?.enabled ? 'flex' : 'none';
-      document.getElementById('inpSigmaUrl').value = d.sigma?.serverUrl || '';
-      document.getElementById('inpSigmaKey').value = d.sigma?.apiKey || '';
     }
 
     async function saveSettings() {
-      const sigmaOn = document.getElementById('inpSigmaEnabled').checked;
       const payload = {
         serverUrl: document.getElementById('inpServerUrl').value.trim(),
         syncToken: document.getElementById('inpToken').value.trim(),
         watchDir: document.getElementById('inpWatchDir').value.trim(),
         watchDownloads: document.getElementById('inpWatchDownloads').checked,
-        noSleepEnabled: document.getElementById('inpNoSleep').checked,
-        emrMode: sigmaOn ? 'dual' : 'okchart',
-        okchartAssist: {
-          enabled: document.getElementById('inpOkAssist').checked,
-          buttonName: document.getElementById('inpOkButtonName').value.trim(),
-        },
-        sigma: {
-          enabled: sigmaOn,
-          serverUrl: document.getElementById('inpSigmaUrl').value.trim(),
-          apiKey: document.getElementById('inpSigmaKey').value.trim(),
-        }
+        emrMode: 'okchart',
+        sigma: { enabled: false },
       };
       const res = await apiFetch('/api/config', {
         method: 'POST',
@@ -1519,24 +1433,11 @@ function renderCockpitHtml() {
       });
       const d = await res.json();
       if (d.ok) {
-        showToast('✅ 저장 완료! (' + (d.azitMessage || '아지트 정상 연결') + ')');
+        showToast('저장 완료! (' + (d.azitMessage || '아지트 정상 연결') + ')');
         document.getElementById('settingsPanel').classList.remove('open');
         refreshStatus();
       } else {
-        showToast('❌ ' + (d.error || '저장 실패'), true);
-      }
-    }
-
-    async function learnOkchartButton() {
-      showToast('🎯 열려 있는 오케이차트 창에서 [엑셀 저장] 버튼을 찾는 중입니다...');
-      const res = await apiFetch('/api/okchart-learn', { method: 'POST' });
-      const d = await res.json();
-      if (d.ok && d.detectedButton) {
-        document.getElementById('inpOkButtonName').value = d.detectedButton;
-        document.getElementById('inpOkAssist').checked = true;
-        showToast('✅ 버튼 찾기 성공: [' + d.detectedButton + '] — 아래 [설정 저장]을 눌러 적용하세요!');
-      } else {
-        showToast('ℹ️ ' + (d.message || '오케이차트를 먼저 열고 환자 검색 화면에서 다시 눌러주세요.'), true);
+        showToast(d.error || '연결 확인에 실패했습니다.', true);
       }
     }
 
@@ -1544,11 +1445,11 @@ function renderCockpitHtml() {
       const res = await apiFetch('/api/import-downloads', { method: 'POST' });
       const d = await res.json();
       if (d.ok) {
-        showToast('✅ 다운로드 폴더의 설정을 불러와 안전하게 연결했습니다!');
+        showToast('다운로드 폴더 설정을 불러와 연결했습니다!');
         loadEditableConfig();
         refreshStatus();
       } else {
-        showToast('ℹ️ ' + (d.error || '다운로드 폴더에 설정 파일이 없습니다.'), true);
+        showToast(d.error || '다운로드 폴더에 설정 파일이 없습니다.', true);
       }
     }
 
@@ -1556,21 +1457,21 @@ function renderCockpitHtml() {
       const btn = document.getElementById('syncNowBtn');
       const lbl = document.getElementById('syncBtnLabel');
       btn.disabled = true;
-      lbl.textContent = '오케이차트 확인 및 동기화 중...';
+      lbl.textContent = '오케이차트 폴더 확인 중...';
       try {
         const res = await apiFetch('/api/sync-now', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scope: '14' })
+          body: JSON.stringify({})
         });
         const d = await res.json();
-        if (d.ok) showToast('✅ ' + d.summary);
-        else showToast('❌ ' + (d.error || '동기화 실패'), true);
+        if (d.ok) showToast(d.summary);
+        else showToast(d.error || '동기화 실패', true);
       } catch (e) {
-        showToast('❌ 통신 오류: ' + e.message, true);
+        showToast('통신 오류: ' + e.message, true);
       } finally {
         btn.disabled = false;
-        lbl.textContent = '지금 바로 오케이차트 동기화';
+        lbl.textContent = '지금 오케이차트 동기화';
         refreshStatus();
       }
     }
@@ -1586,14 +1487,14 @@ function renderCockpitHtml() {
         body: JSON.stringify({ enable: next })
       });
       const d = await res.json();
-      showToast(d.enabled ? '⚡ PC를 켤 때마다 아지트가 자동 실행됩니다!' : '자동 실행이 꺼졌습니다.');
+      showToast(d.enabled ? 'PC를 켜면 아지트가 자동으로 실행됩니다.' : '자동 실행이 꺼졌습니다.');
       refreshStatus();
     }
 
     async function shutdownApp() {
-      if (!confirm('한의원 PC 아지트를 완전히 종료할까요?')) return;
+      if (!confirm('아지트 연동 프로그램을 종료할까요?')) return;
       await apiFetch('/api/shutdown', { method: 'POST' }).catch(() => {});
-      document.body.innerHTML = '<div style="text-align:center;padding:80px 20px;color:#A7F3D0;"><h2>아지트가 안전하게 종료되었습니다.</h2><p style="color:#94A3B8;font-size:13px;">다시 켜려면 바탕화면의 [아지트] 아이콘을 더블클릭하세요.</p></div>';
+      document.body.innerHTML = '<div style="text-align:center;padding:80px 20px;color:#374151;"><h3>아지트가 안전하게 종료되었습니다.</h3><p style="font-size:13px;color:#6B7280;">다시 켜려면 바탕화면 [아지트] 아이콘을 클릭하세요.</p></div>';
     }
 
     function escapeHtml(s) {
@@ -1607,49 +1508,46 @@ function renderCockpitHtml() {
         lastState = st;
 
         document.getElementById('clinicLabel').textContent = st.azitConnected
-          ? (st.clinicEmail + ' · 휴대폰 원격 대기 중')
-          : '연결 설정 필요 (⚙️ 설정 버튼)';
+          ? (st.clinicEmail + ' · 오케이차트 연동')
+          : '연결 설정이 필요합니다';
 
         const pill = document.getElementById('statusPill');
         const stTxt = document.getElementById('statusText');
         if (st.syncing) {
-          pill.className = 'pill warn'; stTxt.textContent = '수집 중';
+          pill.className = 'pill warn'; stTxt.textContent = '동기화 중';
         } else if (st.azitConnected) {
-          pill.className = 'pill'; stTxt.textContent = '원격 연결됨';
+          pill.className = 'pill'; stTxt.textContent = '정상 연결됨';
         } else {
           pill.className = 'pill warn'; stTxt.textContent = '연결 필요';
         }
 
-        const azitEl = document.getElementById('azitStat');
-        azitEl.textContent = st.azitConnected ? '🟢 실시간 연결됨' : (st.azitError || '미연결');
-        azitEl.className = 'stat-val ' + (st.azitConnected ? 'ok' : 'err');
-
         const okEl = document.getElementById('okchartStat');
         if (st.okchartRunning) {
-          okEl.textContent = st.okchartAssistEnabled ? '🟢 실행 중 (2단계 켜짐)' : '🟢 실행 중 (폴더 감시)';
+          okEl.textContent = '🟢 실행 중 (정상)';
           okEl.className = 'stat-val ok';
         } else {
-          okEl.textContent = '대기 중 (폴더 감시 활성)';
-          okEl.className = 'stat-val gold';
+          okEl.textContent = '대기 중 (폴더 감시)';
+          okEl.className = 'stat-val wait';
         }
 
-        document.getElementById('folderStat').textContent = '감시 중 (' + (st.watchFolderName || '아지트') + ')';
-        document.getElementById('resvStat').textContent = (st.activeReservationsCount || 0) + '명 자동 제외';
+        const resvCount = st.activeReservationsCount || 0;
+        document.getElementById('folderStat').textContent =
+          (st.watchFolderName || '아지트') + ' · 예약 ' + resvCount + '명';
 
         const suBtn = document.getElementById('startupBtn');
-        suBtn.textContent = st.startupEnabled ? '⚡ 시작시 자동실행: ON' : '⚡ 시작시 자동실행: OFF';
-        suBtn.className = st.startupEnabled ? 'act-btn on' : 'act-btn';
+        suBtn.textContent = st.startupEnabled ? '⚡ 자동실행 ON' : '⚡ 자동실행 OFF';
+        suBtn.className = st.startupEnabled ? 'sub-btn on' : 'sub-btn';
 
-        document.getElementById('nextSyncInfo').textContent = st.lastSyncTime ? ('최근: ' + st.lastSyncTime) : '';
+        document.getElementById('nextSyncInfo').textContent = st.lastSyncTime ? ('최근 ' + st.lastSyncTime) : '';
 
         const listEl = document.getElementById('logList');
         if (!st.logs || st.logs.length === 0) {
-          listEl.innerHTML = '<div style="text-align:center;color:#64748B;font-size:11px;padding:18px 8px;">아직 동기화 기록이 없습니다.<br>오케이차트에서 <b>[엑셀 저장]</b> 후 바탕화면 <b>[아지트]</b> 폴더에 넣어보세요.</div>';
+          listEl.innerHTML = '<div style="text-align:center;color:#9CA3AF;font-size:11.5px;padding:14px 6px;">오케이차트에서 엑셀을 저장하면 여기에 바로 기록됩니다.</div>';
         } else {
-          listEl.innerHTML = st.logs.slice(0, 15).map(l =>
+          listEl.innerHTML = st.logs.slice(0, 12).map(l =>
             '<div class="log-item">' +
               '<div class="log-top ' + (l.ok ? 'ok' : 'err') + '">' +
-                '<span>' + (l.ok ? '✅ ' : '❌ ') + escapeHtml(l.title) + '</span>' +
+                '<span>' + (l.ok ? '✓ ' : '! ') + escapeHtml(l.title) + '</span>' +
                 '<span class="log-time">' + escapeHtml(l.time) + '</span>' +
               '</div>' +
               '<div class="log-desc">' + escapeHtml(l.summary) + '</div>' +
@@ -1659,7 +1557,6 @@ function renderCockpitHtml() {
       } catch {}
     }
 
-    showGuide('ok');
     refreshStatus();
     setInterval(refreshStatus, 3000);
   </script>
@@ -1697,12 +1594,11 @@ async function main() {
   }
 
   console.log("=========================================================");
-  console.log(" 🌿 아지트 PC 도우미 3.0 — 오케이차트 3단계 자동수집 + 원격 연동");
+  console.log(" 🌿 아지트 3.1 — 오케이차트 간편 자동 연결");
   console.log("=========================================================");
   console.log(` - 아지트 서버 : ${cfg.serverUrl}`);
   console.log(` - 감시 폴더   : ${cfg.watchDir}`);
   console.log(` - 다운로드감시: ${cfg.watchDownloads ? "ON (오케이차트 스마트 필터)" : "OFF"}`);
-  console.log(` - 2단계 자동  : ${cfg.okchartAssist.enabled ? "ON (유휴 시간 UIA)" : "OFF (1·3단계 안전 모드)"}`);
 
   const ping = await pingAzitServer(cfg);
   if (cliArgs.ping) {
@@ -2394,6 +2290,9 @@ async function main() {
     if (p === "/api/shutdown" && req.method === "POST") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true }));
+      try {
+        if (trayChildProcess && !trayChildProcess.killed) trayChildProcess.kill();
+      } catch {}
       setTimeout(() => process.exit(0), 250);
       return;
     }
