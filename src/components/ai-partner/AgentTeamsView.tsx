@@ -53,8 +53,8 @@ const GROUP_SECTIONS: Array<{
 }> = [
   {
     id: 'base',
-    title: '기본 운영 3팀',
-    subtitle: '승인된 모든 원장님이 바로 채용해 쓰실 수 있는 핵심 운영 팀입니다.',
+    title: '기본 운영 · 전략 4팀',
+    subtitle: '상표·특허 전담 변리사 팀과 재무·성향·채용 핵심 운영 팀입니다.',
   },
   {
     id: 'consulting',
@@ -366,10 +366,10 @@ export default function AgentTeamsView({
               <Sparkles size={12} /> 마스터 전용 (일반 원장님 비노출) · {partnerName} 총괄
             </div>
             <h2 className="text-lg sm:text-xl font-black tracking-tight">
-              아지트 발전 전담 12개 AI 팀 본부
+              아지트 발전 전담 {AGENT_TEAM_CATALOG.length}개 AI 팀 본부
             </h2>
             <p className={`text-xs leading-relaxed ${mutedText}`}>
-              일반 원장님 화면에는 보이지 않는 마스터 전용 연구 본부입니다. 12개 메뉴 팀이 최신 정보를 실시간 검색해
+              일반 원장님 화면에는 보이지 않는 마스터 전용 연구 본부입니다. {AGENT_TEAM_CATALOG.length}개 전담 팀이 최신 정보를 실시간 검색해
               <strong> 아지트 시스템 문제점 · 사용자 불편 · 경영 개선 설계</strong>를 지속적으로 제안합니다.
             </p>
           </div>

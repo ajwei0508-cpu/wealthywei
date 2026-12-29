@@ -41,6 +41,30 @@ export interface AgentTeamDefinition {
 export const AGENT_TEAM_CATALOG: AgentTeamDefinition[] = [
   // 1. 기본 운영 3팀 (승인 원장님 전체 채용 가능)
   {
+    id: "patent_ip",
+    name: "변리사·지식재산팀",
+    shortName: "변리사·지식재산",
+    leaderTitle: "상표·특허·법인 전담 수석 변리사",
+    menuLabel: "상표·특허·상용화 법무",
+    menuPath: "/ai-partner",
+    group: "base",
+    groupLabel: "기본 운영 팀",
+    permissionKey: "canUseCards",
+    requiredApprovalLabel: "마스터 전용",
+    accentColor: "#818CF8",
+    authorityFramework: "한국 상표법(공존동의제·유사군 한정) · AI 특허 권리화 전략",
+    missionSummary:
+      "아지트 브랜드 상표권 충돌 방어, 의료·한의원 전용 지정상품 좁히기, AI 작동 구조 특허 출원, 법인 업종 추가·약관 리스크를 전담 분석합니다.",
+    internalKnowledgeGuide:
+      "카카오 '아지트(Agit)'와 피플스테크 '아지트(AZIT)'의 선등록 상표 충돌 리스크를 상시 점검하고, ① 한의원·의료 경영 전용 지정상품 한정(9류·42류·35류) ② 마스코트 도형 결합 로고 상표 ③ 상표 공존동의제(2024.5 시행) ④ 고유 AI 작동 구조 특허 ⑤ 법인 소프트웨어·통신판매업 업종 추가 전략을 구체적으로 제안합니다.",
+    defaultResearchTopics: [
+      "카카오 아지트 Agit 피플스테크 AZIT 9류 42류 35류 상표권 지정상품 충돌 회피 사례",
+      "한국 상표 공존동의제 및 의료용 AI 소프트웨어 지정상품 한정 등록 성공 전략",
+      "AI 에이전트 소프트웨어 특허 등록 요건 및 바뀌지 않는 실행 구조 청구항 작성 사례",
+    ],
+    missionTarget: "원장경영",
+  },
+  {
     id: "cards_finance",
     name: "재무·카드팀",
     shortName: "재무·카드",
@@ -378,10 +402,13 @@ export function ensureAgentTeamsState(
 ): Record<AgentTeamId, AgentTeamRecord> {
   const result = {} as Record<AgentTeamId, AgentTeamRecord>;
   const nowIso = new Date().toISOString();
+  const todayKst = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (const def of AGENT_TEAM_CATALOG) {
     const existing = raw?.[def.id];
     const allowed = perms ? canDirectorHireTeam(def.id, perms) : false;
     const defaultHired = existing === undefined ? true : Boolean(existing.hired);
+    const seedPatentIp =
+      allowed && existing === undefined && def.id === "patent_ip";
     result[def.id] = {
       teamId: def.id,
       hired: allowed ? defaultHired : false,
@@ -394,15 +421,86 @@ export function ensureAgentTeamsState(
       customRules: String(existing?.customRules || "").slice(0, 800),
       evolutionCount: Number.isFinite(Number(existing?.evolutionCount))
         ? Math.max(0, Math.floor(Number(existing?.evolutionCount)))
+        : seedPatentIp
+        ? 1
         : 0,
       lastLearnedAt:
-        typeof existing?.lastLearnedAt === "string" ? existing.lastLearnedAt : undefined,
-      lastBriefing: existing?.lastBriefing,
+        typeof existing?.lastLearnedAt === "string"
+          ? existing.lastLearnedAt
+          : seedPatentIp
+          ? nowIso
+          : undefined,
+      lastBriefing:
+        existing?.lastBriefing ??
+        (seedPatentIp
+          ? {
+              generatedAt: nowIso,
+              statusLevel: "주의",
+              headline:
+                "‘아지트’는 카카오(Agit)·피플스테크(AZIT) 2곳이 이미 사용 중 — 3가지 회피·지키기 해법 정리 완료",
+              summary:
+                "일반 소프트웨어로 ‘아지트’ 단독 출원 시 거절 위험이 높습니다. (1) ‘한의원·의료 경영 전용’으로 지정상품을 좁히고 새싹 캐릭터 로고와 결합하거나, (2) 상표 공존동의제(2024.5 시행)를 검토하거나, (3) 공식 상표는 원지트/한지트로 확보하고 화면 속 AI 애칭만 아지트로 쓰는 이중 전략이 가장 안전합니다.",
+              recommendedAction:
+                "키프리스에서 카카오·피플스테크의 9·42·35류 실제 지정상품에 ‘의료·병원 경영’이 포함됐는지 먼저 확인하고, 기존 법인에 소프트웨어 개발·통신판매업 업종을 추가하세요.",
+              modelUsed: "deep",
+            }
+          : undefined),
       knowledgeEntries: Array.isArray(existing?.knowledgeEntries)
         ? existing!.knowledgeEntries.slice(0, 15)
+        : seedPatentIp
+        ? [
+            {
+              id: "kn_patent_ip_azit_init",
+              learnedAt: nowIso,
+              dateKst: todayKst,
+              querySummary: "아지트(Agit/AZIT) 선행 상표 충돌 및 합법 사용 3대 전략",
+              title: "카카오(Agit)·피플스테크(AZIT) 선사용 확인 및 의료용 한정·공존동의제 분석",
+              keyFinding:
+                "국내에서 카카오의 협업툴 ‘아지트(Agit)’뿐 아니라 피플스테크의 포인트·주거 앱 ‘아지트(AZIT)’까지 이미 운영 중이라, 철자만 AZIT로 바꾸는 방식은 발음이 동일해 등록이 어렵습니다.",
+              clinicApplication:
+                "① 의료·한의원 경영 전용으로 지정상품을 좁혀 새싹 로고와 결합 출원 ② 2024년 5월 시행된 상표 공존동의제 활용(완전 동일 표장+완전 동일 품목 제외) ③ 공식 상표(원지트·한지트 등)와 서비스 내 애칭(아지트) 분리 전략 중 선택해 진행합니다.",
+              citations: [],
+              groundedByWeb: true,
+            },
+          ]
         : [],
       proposals: Array.isArray(existing?.proposals)
         ? existing!.proposals.slice(0, 18)
+        : seedPatentIp
+        ? [
+            {
+              id: "prop_patent_ip_azit_1",
+              teamId: "patent_ip",
+              createdAt: nowIso,
+              category: "system_issue",
+              title: "‘아지트’ 이름을 지키기 위한 1순위 안전 구조 (로고 결합 + 의료경영 한정 출원)",
+              problemDetected:
+                "일반 ‘컴퓨터 소프트웨어(9류)·웹 서비스(42류)’로 ‘아지트’를 단독 출원하면 카카오(Agit)·피플스테크(AZIT)와 유사군 충돌로 거절될 가능성이 매우 높습니다.",
+              userFriction:
+                "이미 익숙한 ‘아지트’ 이름을 버리자니 브랜드 애착이 크고, 그냥 쓰자니 상용화 후 이름 변경·분쟁 위험이 걱정됩니다.",
+              proposedDesign:
+                "① 키프리스에서 두 회사의 세부 지정상품에 ‘의료·한의원 경영 분석’이 비어 있는지 확인 → ② ‘의료기관·한의원 경영 관리 전용’으로 용도를 좁히고 새싹 캐릭터 그림+앞 단어를 합친 로고로 9류·42류·35류 검토 → ③ 거절 위험이 크면 공식 상표는 원지트/한지트로 등록하고 앱 안 캐릭터 애칭만 ‘아지트’로 유지합니다.",
+              expectedImpact:
+                "상용화 후 강제 이름 변경·내용증명 리스크를 사전에 0에 가깝게 차단하면서 정든 ‘아지트’ 정체성을 합법적으로 이어갈 수 있습니다.",
+              status: "proposed",
+            },
+            {
+              id: "prop_patent_ip_azit_2",
+              teamId: "patent_ip",
+              createdAt: nowIso,
+              category: "management_idea",
+              title: "기존 법인 업종 추가(소프트웨어·통신판매업) + 특허 1호 대상 구조 확정",
+              problemDetected:
+                "새 법인을 또 만들면 관리비만 2배 들지만, 기존 법인 등기에 소프트웨어·통신판매업이 없으면 월 구독 결제를 받을 수 없습니다.",
+              userFriction:
+                "상표·법인·특허 중 무엇부터 돈을 써야 낭비가 없는지 우선순위가 헷갈립니다.",
+              proposedDesign:
+                "1단계(즉시): 기존 법인 등기에 ‘소프트웨어 개발·공급업, 통신판매업’ 추가 → 2단계(1개월 내): 상표 출원 → 3단계(첫 유료 원장님 확보 후): ‘원장님 성향과 실제 한의원 차트를 대조해 매달 진화하는 경영 분석 구조’로 1호 특허 출원.",
+              expectedImpact:
+                "불필요한 법인 설립비·초기 특허 비용 수백만 원을 아끼고, 상용화 즉시 합법적으로 구독 결제를 받을 수 있습니다.",
+              status: "proposed",
+            },
+          ]
         : [],
     };
   }

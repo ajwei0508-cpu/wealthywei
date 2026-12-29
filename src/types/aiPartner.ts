@@ -381,7 +381,8 @@ export type AgentTeamId =
   | "barun_opening"
   | "barun_treatment"
   | "barun_prescription"
-  | "barun_lifting";
+  | "barun_lifting"
+  | "patent_ip";
 
 export type AgentTeamCategoryGroup = "base" | "consulting" | "course";
 
