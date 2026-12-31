@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "audit:security": "node scripts/security-audit.mjs",
+    "verify": "node scripts/verify-all.mjs",
+    "verify:tests": "node scripts/verify-all.mjs --tests-only",
+    "verify:full": "node scripts/verify-all.mjs --build",
     "prebuild": "npm run audit:security",
     "build": "next build",
     "start": "next start",
