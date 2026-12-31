@@ -456,6 +456,23 @@ function HomeContent() {
               </div>
             ) : null}
           </div>
+
+          <footer className="mt-6 text-center space-y-2 text-xs text-white/55">
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <Link href="/privacy" className="hover:text-amber-300 underline">
+                개인정보처리방침
+              </Link>
+              <Link href="/terms" className="hover:text-amber-300 underline">
+                서비스 이용약관
+              </Link>
+              <Link href="/account-deletion" className="hover:text-amber-300 underline">
+                계정·데이터 삭제
+              </Link>
+            </div>
+            <p className="text-[11px] text-white/40">
+              (주)바른컨설팅 · 한의원 내부 경영·교육 관리 전용 업무 도구
+            </p>
+          </footer>
         </div>
       </main>
     );

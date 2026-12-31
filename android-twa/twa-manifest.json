@@ -1,0 +1,62 @@
+{
+  "packageId": "com.barunconsulting.azit",
+  "host": "wealthywei.vercel.app",
+  "name": "바른 아지트 - 한의원 AI 경영 비서",
+  "launcherName": "바른 아지트",
+  "display": "standalone",
+  "themeColor": "#031C13",
+  "themeColorDark": "#031C13",
+  "navigationColor": "#031C13",
+  "navigationColorDark": "#031C13",
+  "navigationDividerColor": "#06261B",
+  "navigationDividerColorDark": "#06261B",
+  "backgroundColor": "#031C13",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://wealthywei.vercel.app/icons/icon-512.png",
+  "maskableIconUrl": "https://wealthywei.vercel.app/icons/icon-maskable-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "azit-release"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    {
+      "name": "AI 경영 비서",
+      "shortName": "AI 비서",
+      "url": "https://wealthywei.vercel.app/ai-partner",
+      "chosenIconUrl": "https://wealthywei.vercel.app/icons/icon-192.png"
+    },
+    {
+      "name": "재내원 시스템",
+      "shortName": "재내원",
+      "url": "https://wealthywei.vercel.app/happycall",
+      "chosenIconUrl": "https://wealthywei.vercel.app/icons/icon-192.png"
+    },
+    {
+      "name": "나 설명서 & 진화",
+      "shortName": "직업찾기",
+      "url": "https://wealthywei.vercel.app/career-finder",
+      "chosenIconUrl": "https://wealthywei.vercel.app/icons/icon-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://wealthywei.vercel.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {
+    "playBilling": {
+      "enabled": false
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://wealthywei.vercel.app/",
+  "minSdkVersion": 24,
+  "orientation": "portrait"
+}

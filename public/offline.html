@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#031C13" />
+  <title>인터넷 연결 확인 | 바른 아지트</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: linear-gradient(160deg, #031C13 0%, #06281C 100%);
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 360px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 28px;
+      padding: 32px 24px;
+      text-align: center;
+    }
+    .icon {
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      margin: 0 auto 18px;
+      display: block;
+      object-fit: cover;
+      border: 2px solid rgba(251, 191, 36, 0.4);
+    }
+    h1 { font-size: 20px; font-weight: 800; margin-bottom: 10px; }
+    p { font-size: 13.5px; color: rgba(255,255,255,0.72); line-height: 1.6; margin-bottom: 22px; }
+    button {
+      width: 100%;
+      padding: 13px 18px;
+      border: none;
+      border-radius: 14px;
+      background: #FBBF24;
+      color: #031C13;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img class="icon" src="/icons/icon-192.png" alt="바른 아지트" />
+    <h1>잠시 인터넷 연결이 끊겼어요</h1>
+    <p>와이파이나 모바일 데이터를 확인하신 뒤 아래 버튼을 누르면 원장님 아지트로 바로 돌아가요.</p>
+    <button type="button" onclick="window.location.reload()">다시 연결하기</button>
+  </main>
+</body>
+</html>

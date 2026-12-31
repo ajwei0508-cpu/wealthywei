@@ -34,16 +34,16 @@ export default function KakaoLogin() {
   return (
     <button
       onClick={() => signIn("kakao")}
-      className="flex items-center justify-center gap-3 w-full max-w-sm bg-[#FEE500] hover:bg-[#FDE500]/90 text-black/85 px-6 py-4 rounded-2xl font-bold text-base transition-all toss-shadow group"
+      className="flex items-center justify-center gap-2.5 w-full max-w-sm bg-[#FEE500] hover:bg-[#FDE500]/90 text-black/85 px-4 sm:px-6 py-4 rounded-2xl font-bold text-sm sm:text-base whitespace-nowrap transition-all toss-shadow group"
     >
       <svg 
-        className="w-5 h-5" 
+        className="w-5 h-5 shrink-0" 
         viewBox="0 0 24 24" 
         fill="currentColor"
       >
         <path d="M12 3C6.477 3 2 6.477 2 10.75c0 2.822 1.954 5.305 4.887 6.643-.16.54-.582 1.96-.667 2.257-.107.375.12.37.252.282.104-.069 1.637-1.112 2.292-1.558.423.061.859.093 1.304.093 5.523 0 10-3.477 10-7.75S17.523 3 12 3z" />
       </svg>
-      카카오로 1초 만에 시작하기
+      <span>카카오로 1초 만에 시작하기</span>
     </button>
   );
 }
