@@ -1308,20 +1308,19 @@ export default function AzitUnifiedSidebar({
           })}
         </div>
 
-        {/* 5. 바른스타터 스토어 · 추가 서비스 신청/결제 */}
+        {/* 5. 바른스타터 연결 */}
         <div className={`space-y-1 pt-3 border-t ${dividerCls}`}>
-          {renderSectionTitle('바른스타터 스토어')}
+          {renderSectionTitle('바른스타터')}
 
           <a
             href="https://bareunstarter.com/consulting"
             target="_blank"
             rel="noopener noreferrer"
             className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-            title="바른컨설팅 7기 (단 5명 선발) 상세 안내 및 신청"
+            title="바른컨설팅 소개 및 신청"
           >
             <Sparkles size={15} className="text-amber-400 shrink-0" />
-            <span className="flex-1 text-left truncate font-semibold">바른컨설팅 7기</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-400 text-[9px] font-black">5명</span>
+            <span className="flex-1 text-left truncate font-semibold">바른컨설팅</span>
           </a>
 
           <a
@@ -1329,10 +1328,10 @@ export default function AzitUnifiedSidebar({
             target="_blank"
             rel="noopener noreferrer"
             className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-            title="48시간 한의원 전용 AI 홈페이지 체험 및 도입 신청"
+            title="48h 홈페이지 소개"
           >
             <Monitor size={15} className="text-emerald-400 shrink-0" />
-            <span className="flex-1 text-left truncate">48h 홈페이지 신청</span>
+            <span className="flex-1 text-left truncate">48h 홈페이지</span>
           </a>
 
           <a
@@ -1340,10 +1339,10 @@ export default function AzitUnifiedSidebar({
             target="_blank"
             rel="noopener noreferrer"
             className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-            title="마스터마케팅(블로그·인스타·스레드 자동화) 구독 신청"
+            title="마스터마케팅 소개"
           >
             <Megaphone size={15} className="text-sky-400 shrink-0" />
-            <span className="flex-1 text-left truncate">마스터마케팅 구독</span>
+            <span className="flex-1 text-left truncate">마스터마케팅</span>
           </a>
 
           <a
@@ -1351,10 +1350,10 @@ export default function AzitUnifiedSidebar({
             target="_blank"
             rel="noopener noreferrer"
             className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-            title="(주)바른스타터 통합 안내 및 묶음 도입 상담"
+            title="(주)바른스타터 공식 홈"
           >
             <CreditCard size={15} className="text-violet-400 shrink-0" />
-            <span className="flex-1 text-left truncate">통합 요금 · 추가 결제</span>
+            <span className="flex-1 text-left truncate">바른스타터 홈</span>
           </a>
         </div>
       </div>

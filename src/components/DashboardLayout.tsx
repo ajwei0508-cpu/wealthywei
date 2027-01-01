@@ -152,12 +152,12 @@ export default function DashboardLayout({ children, hideSidebar = false }: Dashb
           {approvalStatus === "pending" && !isBlocked && (
             <div className="grid gap-2.5">
               <a
-                href="https://bareunstarter.com/#sandbox"
+                href="https://bareunstarter.com/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-3.5 bg-amber-300 hover:bg-amber-200 text-[#071A12] rounded-2xl font-black text-sm transition-all"
               >
-                승인 전 바른 아지트 5초 미리 체험하기 ↗
+                바른 아지트 소개 보기 ↗
               </a>
               <div className="grid grid-cols-2 gap-2.5">
                 <a
@@ -166,13 +166,13 @@ export default function DashboardLayout({ children, hideSidebar = false }: Dashb
                   rel="noopener noreferrer"
                   className="py-3 bg-white/10 hover:bg-white/15 text-white rounded-xl font-bold text-xs transition-all"
                 >
-                  바른컨설팅 7기 보기
+                  바른컨설팅 보기
                 </a>
                 <a
                   href="sms:01088770508"
                   className="py-3 bg-emerald-800/70 hover:bg-emerald-700/80 text-emerald-100 rounded-xl font-bold text-xs transition-all"
                 >
-                  빠른 승인 문자 (010-8877-0508)
+                  승인 문의 (010-8877-0508)
                 </a>
               </div>
             </div>
