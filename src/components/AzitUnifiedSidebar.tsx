@@ -1328,10 +1328,10 @@ export default function AzitUnifiedSidebar({
             target="_blank"
             rel="noopener noreferrer"
             className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-            title="48h 홈페이지 소개"
+            title="바른 홈페이지 소개"
           >
             <Monitor size={15} className="text-emerald-400 shrink-0" />
-            <span className="flex-1 text-left truncate">48h 홈페이지</span>
+            <span className="flex-1 text-left truncate">바른 홈페이지</span>
           </a>
 
           <a
@@ -1339,10 +1339,10 @@ export default function AzitUnifiedSidebar({
             target="_blank"
             rel="noopener noreferrer"
             className={`w-full px-3 py-2 rounded-xl text-xs flex items-center gap-2.5 transition-all ${railHover}`}
-            title="마스터마케팅 소개"
+            title="바른 마스터 마케팅 소개"
           >
             <Megaphone size={15} className="text-sky-400 shrink-0" />
-            <span className="flex-1 text-left truncate">마스터마케팅</span>
+            <span className="flex-1 text-left truncate">바른 마스터 마케팅</span>
           </a>
 
           <a
