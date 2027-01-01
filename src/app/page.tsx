@@ -223,257 +223,380 @@ function HomeContent() {
     );
   }
 
-  // 1. 비로그인 상태
+  // 1. 비로그인 상태 — A안 옵시디언 생츄어리 55:45 분할 하이엔드 포털
   if (status === "unauthenticated") {
     return (
-      <main className="min-h-screen bg-[#031C13] flex items-center justify-center p-6 relative overflow-hidden">
-        {/* Background Ambient Glows */}
-        <div className="absolute top-0 left-0 w-full h-full pointer-events-none overflow-hidden">
-          <div className="absolute -top-[20%] -left-[10%] w-[500px] h-[500px] rounded-full bg-emerald-900/30 blur-[120px]" />
-          <div className="absolute bottom-[0%] -right-[10%] w-[600px] h-[600px] rounded-full bg-blue-900/20 blur-[120px]" />
+      <main className="min-h-screen bg-[#020A07] text-[#F7F5EE] relative overflow-x-clip flex flex-col">
+        {/* Background Volumetric Ambient Glows */}
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          <div className="absolute -top-[18%] -left-[8%] w-[620px] h-[620px] rounded-full bg-emerald-700/20 blur-[140px]" />
+          <div className="absolute top-[12%] right-[-10%] w-[540px] h-[540px] rounded-full bg-amber-400/10 blur-[140px]" />
+          <div className="absolute bottom-[-15%] left-[35%] w-[520px] h-[520px] rounded-full bg-emerald-900/25 blur-[130px]" />
         </div>
 
-        <div className="max-w-md w-full space-y-8 text-center relative z-10">
-          <div className="space-y-4">
-            <div className="flex justify-center mb-2">
-              <PartnerAvatar
-                avatar={DEFAULT_PARTNER_CHARACTER.avatar}
-                state="idle"
-                size="md"
-                preferMotion
-                interactiveWink
-              />
-            </div>
-            <h1 className="text-4xl font-black text-white tracking-tight">아지트</h1>
-            <p className="text-emerald-400/80 font-medium text-lg">원장님만을 위한 한의원 AI 경영 동반자</p>
+        {/* Minimal Floating Top Portal Header */}
+        <header className="relative z-10 w-full max-w-6xl mx-auto px-5 pt-5 pb-2 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300/10 border border-amber-300/30 text-amber-200 text-xs font-extrabold tracking-wide">
+              <Sparkles size={13} />
+              BARUN AZIT · (주)바른스타터
+            </span>
           </div>
+          <a
+            href="https://bareunstarter.com/#sandbox"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-emerald-500/15 border border-white/15 hover:border-emerald-300/40 text-xs font-bold text-emerald-100 transition-all"
+          >
+            로그인 없이 5초 아지트 체험 <ArrowRight size={13} />
+          </a>
+        </header>
 
-          <div className="bg-white/5 rounded-full p-1.5 flex shadow-sm border border-white/5 mb-4">
-            <button
-              onClick={() => setLoginMode("director")}
-              className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${loginMode === "director" ? "bg-emerald-950 text-white shadow-md" : "text-white/50 hover:bg-white/5"
-                }`}
-            >
-              원장님 로그인
-            </button>
-            <button
-              onClick={() => setLoginMode("staff")}
-              className={`flex-1 py-2 rounded-full text-sm font-bold transition-all ${(loginMode === "staff" || loginMode === "staff-signup") ? "bg-emerald-700 text-white shadow-md" : "text-white/50 hover:bg-white/5"
-                }`}
-            >
-              직원 로그인
-            </button>
-          </div>
-
-          <div className="bg-[#083021]/80 backdrop-blur-xl rounded-[32px] p-8 shadow-2xl border border-white/10">
-            {loginMode === "director" ? (
-              <div className="space-y-6">
-                <div className="text-center space-y-2 mb-6">
-                  <h3 className="text-lg font-black text-white">원장님 전용 시작하기</h3>
-                  <p className="text-sm text-white/50">카카오 계정으로 간편하고 안전하게 로그인하세요.</p>
-                </div>
-                <KakaoLogin />
+        {/* Main 55:45 Split-Stage Container */}
+        <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-5 py-6 lg:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* LEFT 55% (7 cols): Living Azit Showcase Stage */}
+          <section className="lg:col-span-7 space-y-6 order-2 lg:order-1">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
+              <div className="shrink-0">
+                <PartnerAvatar
+                  avatar={DEFAULT_PARTNER_CHARACTER.avatar}
+                  state="idle"
+                  size="md"
+                  preferMotion
+                  interactiveWink
+                />
+                <p className="text-[11px] font-bold text-amber-200/80 text-center mt-2">
+                  눌러보시면 윙크해요 ✨
+                </p>
               </div>
-            ) : loginMode === "staff" ? (
-              <div className="space-y-5 text-left">
-                <div className="text-center space-y-2 mb-6">
-                  <h3 className="text-lg font-black text-amber-400">직원 교육 시스템 로그인</h3>
-                  <p className="text-sm text-white/50">가입하신 휴대폰 번호로 로그인해주세요.</p>
+              <div className="space-y-2.5 pt-1">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-400/10 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
+                  전국 46+ 파트너 한의원 매일 실운영 중
                 </div>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!staffUsername || !staffPassword) {
-                      toast.error("휴대폰 번호와 비밀번호를 입력해주세요.");
-                      return;
-                    }
-                    setIsStaffLogining(true);
-                    try {
-                      const { signIn } = await import("next-auth/react");
-                      const res = await signIn("staff-login", {
-                        redirect: false,
-                        phone: staffUsername,
-                        password: staffPassword
-                      });
-                      if (res?.error) {
-                        toast.error("가입 정보가 없거나 비밀번호가 일치하지 않습니다.");
-                      } else {
-                        window.location.href = "/employee/reception"; // Redirect to staff video page
-                      }
-                    } catch (e) {
-                      toast.error("로그인 중 오류가 발생했습니다.");
-                    } finally {
-                      setIsStaffLogining(false);
-                    }
-                  }}
-                  className="space-y-5"
+                <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-black tracking-tight leading-[1.16] text-white break-keep">
+                  진료만 하세요.
+                  <br />
+                  <span className="text-amber-300">매일 아침 08:30</span>, 아지트가 먼저 출근합니다.
+                </h1>
+                <p className="text-sm sm:text-base text-emerald-100/75 leading-relaxed break-keep">
+                  오케이차트 22항목 자동 분석부터 재내원 1초 문자 결재, 원장 &lsquo;나 설명서&rsquo;, 직원 16강 교육까지 한의원 운영의 모든 숫자를 한곳에서 지휘합니다.
+                </p>
+              </div>
+            </div>
+
+            {/* 4 Real Live Azit Superpowers */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="p-4 rounded-2xl bg-[#071D15]/80 border border-white/10 hover:border-amber-300/30 transition-colors">
+                <div className="flex items-center gap-2 text-amber-300 text-xs font-extrabold mb-1.5">
+                  <Zap size={14} /> 08:30 모닝 브리핑 · 1초 결재
+                </div>
+                <p className="text-xs text-white/75 leading-relaxed">
+                  4·7·8일+ 골든타임 미내원 환자를 자동 선별해 원장님 1초 승인만으로 맞춤 안부문자를 보냅니다.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#071D15]/80 border border-white/10 hover:border-emerald-300/30 transition-colors">
+                <div className="flex items-center gap-2 text-emerald-300 text-xs font-extrabold mb-1.5">
+                  <Target size={14} /> 직업찾기 2.0 &lsquo;나 설명서&rsquo;
+                </div>
+                <p className="text-xs text-white/75 leading-relaxed">
+                  원장님 비밀 보관판과 민감정보 0% 직원 공유용 1장 카드를 분리해 매달 3문항으로 진화합니다.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#071D15]/80 border border-white/10 hover:border-emerald-300/30 transition-colors">
+                <div className="flex items-center gap-2 text-emerald-300 text-xs font-extrabold mb-1.5">
+                  <TrendingUp size={14} /> 사람인 이력서 궁합 · 직원 16강
+                </div>
+                <p className="text-xs text-white/75 leading-relaxed">
+                  원장님 성향과 지원자 궁합·통근 거리를 분석하고, 신입 직원은 16강 영상으로 스스로 익힙니다.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-[#071D15]/80 border border-white/10 hover:border-amber-300/30 transition-colors">
+                <div className="flex items-center gap-2 text-amber-300 text-xs font-extrabold mb-1.5">
+                  <Stethoscope size={14} /> 리프팅 윤곽진단 · 진장부 진맥
+                </div>
+                <p className="text-xs text-white/75 leading-relaxed">
+                  3점 중심축 자동 교정 윤곽 비교와 초진·비급여 임상 가이드를 진료실에서 3초 만에 띄웁니다.
+                </p>
+              </div>
+            </div>
+
+            {/* Ecosystem Bridge Strip to bareunstarter.com */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-[#0A251B]/90 to-[#061812]/90 border border-amber-300/25 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs sm:text-sm">
+                <span className="text-amber-300 font-extrabold block">아지트가 처음이시거나 추가 서비스가 필요하신가요?</span>
+                <span className="text-white/70">바른스타터 공식 쇼케이스에서 5초 체험 후 바로 도입하실 수 있습니다.</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href="https://bareunstarter.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-amber-300 hover:bg-amber-200 text-[#071A12] text-xs font-black transition-all"
                 >
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-white/80 ml-1">휴대폰 번호</label>
-                    <input
-                      type="text"
-                      value={staffUsername}
-                      onChange={(e) => setStaffUsername(e.target.value)}
-                      className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
-                      placeholder="숫자만 입력하세요"
-                    />
+                  공식 쇼케이스 ↗
+                </a>
+                <a
+                  href="https://bareunstarter.com/consulting"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all"
+                >
+                  바른컨설팅 7기
+                </a>
+                <a
+                  href="https://bareunstarter.com/demo"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all"
+                >
+                  48h 홈페이지
+                </a>
+              </div>
+            </div>
+          </section>
+
+          {/* RIGHT 45% (5 cols): Precision Frosted-Glass Login Vault */}
+          <section className="lg:col-span-5 w-full max-w-md mx-auto space-y-5 order-1 lg:order-2">
+            <div className="text-center lg:text-left space-y-1">
+              <p className="text-xs font-extrabold tracking-widest uppercase text-amber-300/90">MEMBER ACCESS VAULT</p>
+              <h2 className="text-2xl font-black text-white tracking-tight">바른 아지트 로그인</h2>
+              <p className="text-xs text-white/60">승인된 원장님·소속 직원은 바로 우리 한의원 전용 공간으로 입장합니다.</p>
+            </div>
+
+            <div className="bg-white/5 rounded-full p-1.5 flex shadow-sm border border-white/10">
+              <button
+                onClick={() => setLoginMode("director")}
+                className={`flex-1 py-2.5 rounded-full text-sm font-bold transition-all ${loginMode === "director" ? "bg-emerald-950 text-amber-200 shadow-md border border-amber-300/30" : "text-white/55 hover:bg-white/5"
+                  }`}
+              >
+                원장님 로그인
+              </button>
+              <button
+                onClick={() => setLoginMode("staff")}
+                className={`flex-1 py-2.5 rounded-full text-sm font-bold transition-all ${(loginMode === "staff" || loginMode === "staff-signup") ? "bg-emerald-700 text-white shadow-md" : "text-white/55 hover:bg-white/5"
+                  }`}
+              >
+                직원 로그인
+              </button>
+            </div>
+
+            <div className="bg-[#072118]/90 backdrop-blur-xl rounded-[28px] p-7 shadow-2xl border border-amber-200/20">
+              {loginMode === "director" ? (
+                <div className="space-y-6">
+                  <div className="text-center space-y-1.5">
+                    <h3 className="text-lg font-black text-white">원장님 전용 시작하기</h3>
+                    <p className="text-sm text-white/60">카카오 계정으로 1초 만에 안전하게 입장합니다.</p>
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-white/80 ml-1">비밀번호</label>
-                    <input
-                      type="password"
-                      value={staffPassword}
-                      onChange={(e) => setStaffPassword(e.target.value)}
-                      className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
-                      placeholder="비밀번호를 입력하세요"
-                    />
+                  <KakaoLogin />
+                  <div className="pt-4 border-t border-white/10 text-center text-xs text-white/55 space-y-1">
+                    <p>원장님별 암호화 독립 보관함 · 타인 열람 원천 차단</p>
+                    <p>도입·승인 문의: <a href="tel:01088770508" className="text-amber-300 font-bold hover:underline">010-8877-0508</a></p>
                   </div>
-                  <button
-                    type="submit"
-                    disabled={isStaffLogining}
-                    className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-800 disabled:bg-blue-400 text-white rounded-xl font-bold shadow-lg shadow-emerald-500/20 transition-all active:scale-95"
+                </div>
+              ) : loginMode === "staff" ? (
+                <div className="space-y-5 text-left">
+                  <div className="text-center space-y-1.5 mb-5">
+                    <h3 className="text-lg font-black text-amber-300">직원 교육 · 업무 로그인</h3>
+                    <p className="text-sm text-white/60">가입하신 휴대폰 번호로 로그인해 주세요.</p>
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!staffUsername || !staffPassword) {
+                        toast.error("휴대폰 번호와 비밀번호를 입력해주세요.");
+                        return;
+                      }
+                      setIsStaffLogining(true);
+                      try {
+                        const { signIn } = await import("next-auth/react");
+                        const res = await signIn("staff-login", {
+                          redirect: false,
+                          phone: staffUsername,
+                          password: staffPassword
+                        });
+                        if (res?.error) {
+                          toast.error("가입 정보가 없거나 비밀번호가 일치하지 않습니다.");
+                        } else {
+                          window.location.href = "/employee/reception";
+                        }
+                      } catch (e) {
+                        toast.error("로그인 중 오류가 발생했습니다.");
+                      } finally {
+                        setIsStaffLogining(false);
+                      }
+                    }}
+                    className="space-y-4"
                   >
-                    {isStaffLogining ? "로그인 중..." : "로그인"}
-                  </button>
-                </form>
-                <div className="pt-4 border-t border-white/5 text-center">
-                  <p className="text-sm text-white/50">
-                    아직 계정이 없으신가요?
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-white/80 ml-1">휴대폰 번호</label>
+                      <input
+                        type="text"
+                        value={staffUsername}
+                        onChange={(e) => setStaffUsername(e.target.value)}
+                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-sm font-medium text-white"
+                        placeholder="숫자만 입력하세요"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-white/80 ml-1">비밀번호</label>
+                      <input
+                        type="password"
+                        value={staffPassword}
+                        onChange={(e) => setStaffPassword(e.target.value)}
+                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-sm font-medium text-white"
+                        placeholder="비밀번호를 입력하세요"
+                      />
+                    </div>
                     <button
-                      onClick={() => setLoginMode("staff-signup")}
-                      className="ml-2 font-bold text-amber-400 hover:text-blue-700 underline"
+                      type="submit"
+                      disabled={isStaffLogining}
+                      className="w-full py-3.5 bg-emerald-700 hover:bg-emerald-600 disabled:bg-emerald-900 text-white rounded-xl font-bold shadow-lg shadow-emerald-900/30 transition-all active:scale-95"
                     >
-                      직원 가입하기
+                      {isStaffLogining ? "로그인 중..." : "로그인"}
                     </button>
-                  </p>
+                  </form>
+                  <div className="pt-4 border-t border-white/10 text-center">
+                    <p className="text-sm text-white/55">
+                      아직 계정이 없으신가요?
+                      <button
+                        onClick={() => setLoginMode("staff-signup")}
+                        className="ml-2 font-bold text-amber-300 hover:text-amber-200 underline"
+                      >
+                        직원 가입하기
+                      </button>
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ) : loginMode === "staff-signup" ? (
-              <div className="space-y-5 text-left">
-                <div className="text-center space-y-2 mb-6">
-                  <h3 className="text-lg font-black text-amber-400">직원 전용 회원가입</h3>
-                  <p className="text-sm text-white/50">원장님께 받은 초대 코드를 입력해주세요.</p>
-                </div>
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!signupForm.clinic_name || !signupForm.name || !signupForm.phone || !signupForm.password || !signupForm.invite_code) {
-                      toast.error("모든 항목을 입력해주세요.");
-                      return;
-                    }
-                    setIsSigningUp(true);
-                    try {
-                      const res = await fetch("/api/staff", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(signupForm)
-                      });
-                      const data = await res.json();
-                      if (res.ok) {
-                        toast.success("가입이 완료되었습니다! 로그인해주세요.");
-                        setLoginMode("staff");
-                        setStaffUsername(signupForm.phone);
-                      } else {
-                        toast.error(data.error || "가입에 실패했습니다.");
+              ) : loginMode === "staff-signup" ? (
+                <div className="space-y-5 text-left">
+                  <div className="text-center space-y-1.5 mb-5">
+                    <h3 className="text-lg font-black text-amber-300">직원 전용 회원가입</h3>
+                    <p className="text-sm text-white/60">원장님께 받은 초대 코드를 입력해 주세요.</p>
+                  </div>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!signupForm.clinic_name || !signupForm.name || !signupForm.phone || !signupForm.password || !signupForm.invite_code) {
+                        toast.error("모든 항목을 입력해주세요.");
+                        return;
                       }
-                    } catch (e) {
-                      toast.error("오류가 발생했습니다.");
-                    } finally {
-                      setIsSigningUp(false);
-                    }
-                  }}
-                  className="space-y-4"
-                >
-                  <div className="grid grid-cols-2 gap-3">
+                      setIsSigningUp(true);
+                      try {
+                        const res = await fetch("/api/staff", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify(signupForm)
+                        });
+                        const data = await res.json();
+                        if (res.ok) {
+                          toast.success("가입이 완료되었습니다! 로그인해주세요.");
+                          setLoginMode("staff");
+                          setStaffUsername(signupForm.phone);
+                        } else {
+                          toast.error(data.error || "가입에 실패했습니다.");
+                        }
+                      } catch (e) {
+                        toast.error("오류가 발생했습니다.");
+                      } finally {
+                        setIsSigningUp(false);
+                      }
+                    }}
+                    className="space-y-3.5"
+                  >
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-white/80 ml-1">한의원명</label>
+                        <input
+                          type="text"
+                          value={signupForm.clinic_name}
+                          onChange={(e) => setSignupForm({ ...signupForm, clinic_name: e.target.value })}
+                          className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-sm font-medium text-white"
+                          placeholder="예: 바른한의원"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-white/80 ml-1">이름</label>
+                        <input
+                          type="text"
+                          value={signupForm.name}
+                          onChange={(e) => setSignupForm({ ...signupForm, name: e.target.value })}
+                          className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-sm font-medium text-white"
+                          placeholder="홍길동"
+                        />
+                      </div>
+                    </div>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-white/80 ml-1">한의원명</label>
+                      <label className="text-xs font-bold text-white/80 ml-1">휴대폰 번호 (아이디로 사용됨)</label>
                       <input
                         type="text"
-                        value={signupForm.clinic_name}
-                        onChange={(e) => setSignupForm({ ...signupForm, clinic_name: e.target.value })}
-                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
-                        placeholder="예: 바른한의원"
+                        value={signupForm.phone}
+                        onChange={(e) => setSignupForm({ ...signupForm, phone: e.target.value.replace(/[^0-9]/g, '') })}
+                        className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-sm font-medium text-white"
+                        placeholder="- 제외 숫자만 입력"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-white/80 ml-1">이름</label>
+                      <label className="text-xs font-bold text-white/80 ml-1">비밀번호</label>
                       <input
-                        type="text"
-                        value={signupForm.name}
-                        onChange={(e) => setSignupForm({ ...signupForm, name: e.target.value })}
-                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
-                        placeholder="홍길동"
+                        type="password"
+                        value={signupForm.password}
+                        onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
+                        className="w-full px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-sm font-medium text-white"
+                        placeholder="비밀번호 설정"
                       />
                     </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-white/80 ml-1">휴대폰 번호 (아이디로 사용됨)</label>
-                    <input
-                      type="text"
-                      value={signupForm.phone}
-                      onChange={(e) => setSignupForm({ ...signupForm, phone: e.target.value.replace(/[^0-9]/g, '') })}
-                      className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
-                      placeholder="- 제외 숫자만 입력"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-white/80 ml-1">비밀번호</label>
-                    <input
-                      type="password"
-                      value={signupForm.password}
-                      onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
-                      className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-sm font-medium"
-                      placeholder="비밀번호 설정"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-white/80 ml-1 flex items-center gap-1">
-                      원장님 초대 코드 <Ticket size={12} className="text-amber-500" />
-                    </label>
-                    <input
-                      type="text"
-                      value={signupForm.invite_code}
-                      onChange={(e) => setSignupForm({ ...signupForm, invite_code: e.target.value.toUpperCase() })}
-                      className="w-full px-4 py-3 bg-amber-500/10/50 border border-amber-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-sm font-bold tracking-wider uppercase text-white/80"
-                      placeholder="6자리 코드 입력"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={isSigningUp || !signupForm.clinic_name || !signupForm.name || !signupForm.phone || !signupForm.password || !signupForm.invite_code}
-                    className="w-full py-3.5 mt-2 bg-emerald-950 hover:bg-emerald-900 disabled:bg-slate-300 disabled:text-white/50 disabled:cursor-not-allowed text-white rounded-xl font-bold shadow-lg shadow-slate-900/20 transition-all active:scale-95 disabled:shadow-none"
-                  >
-                    {isSigningUp ? "가입 처리 중..." : "가입하기"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLoginMode("staff")}
-                    className="w-full py-3 text-white/50 hover:text-white/80 text-sm font-bold"
-                  >
-                    돌아가기
-                  </button>
-                </form>
-              </div>
-            ) : null}
-          </div>
-
-          <footer className="mt-6 text-center space-y-2 text-xs text-white/55">
-            <div className="flex flex-wrap items-center justify-center gap-4">
-              <Link href="/privacy" className="hover:text-amber-300 underline">
-                개인정보처리방침
-              </Link>
-              <Link href="/terms" className="hover:text-amber-300 underline">
-                서비스 이용약관
-              </Link>
-              <Link href="/account-deletion" className="hover:text-amber-300 underline">
-                계정·데이터 삭제
-              </Link>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-white/80 ml-1 flex items-center gap-1">
+                        원장님 초대 코드 <Ticket size={12} className="text-amber-400" />
+                      </label>
+                      <input
+                        type="text"
+                        value={signupForm.invite_code}
+                        onChange={(e) => setSignupForm({ ...signupForm, invite_code: e.target.value.toUpperCase() })}
+                        className="w-full px-4 py-2.5 bg-amber-500/10 border border-amber-300/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400/30 text-sm font-bold tracking-wider uppercase text-amber-100"
+                        placeholder="6자리 코드 입력"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isSigningUp || !signupForm.clinic_name || !signupForm.name || !signupForm.phone || !signupForm.password || !signupForm.invite_code}
+                      className="w-full py-3.5 mt-1 bg-amber-300 hover:bg-amber-200 disabled:bg-white/10 disabled:text-white/40 disabled:cursor-not-allowed text-[#071A12] rounded-xl font-black transition-all active:scale-95"
+                    >
+                      {isSigningUp ? "가입 처리 중..." : "가입하기"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLoginMode("staff")}
+                      className="w-full py-2.5 text-white/55 hover:text-white text-sm font-bold"
+                    >
+                      돌아가기
+                    </button>
+                  </form>
+                </div>
+              ) : null}
             </div>
-            <p className="text-[11px] text-white/40">
-              (주)바른컨설팅 · 한의원 내부 경영·교육 관리 전용 업무 도구
-            </p>
-          </footer>
+          </section>
         </div>
+
+        <footer className="relative z-10 py-5 px-5 border-t border-white/10 text-center space-y-2 text-xs text-white/55">
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <a href="https://bareunstarter.com/" target="_blank" rel="noopener noreferrer" className="text-amber-300 hover:underline font-bold">
+              (주)바른스타터 공식 홈
+            </a>
+            <Link href="/privacy" className="hover:text-amber-300 underline">
+              개인정보처리방침
+            </Link>
+            <Link href="/terms" className="hover:text-amber-300 underline">
+              서비스 이용약관
+            </Link>
+            <Link href="/account-deletion" className="hover:text-amber-300 underline">
+              계정·데이터 삭제
+            </Link>
+          </div>
+          <p className="text-[11px] text-white/40">
+            주식회사 바른스타터 · 바른 아지트 | 대표 안정위 · 통신판매업신고 제 2026-대전서구-1870 호 · 010-8877-0508
+          </p>
+        </footer>
       </main>
     );
   }

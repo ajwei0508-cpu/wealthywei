@@ -128,30 +128,58 @@ export default function DashboardLayout({ children, hideSidebar = false }: Dashb
 
   if (!isMaster && (isBlocked || approvalStatus !== "approved")) {
     return (
-      <div className="flex min-h-screen bg-[#031C13] items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white/5 p-12 rounded-[2rem] shadow-xl border border-white/5 text-center space-y-8 animate-in fade-in zoom-in duration-500">
-          <div className="w-20 h-20 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto">
-            {approvalStatus === "pending" ? <Activity size={40} /> : <Lock size={40} />}
+      <div className="flex min-h-screen bg-[#020A07] items-center justify-center p-6">
+        <div className="max-w-lg w-full bg-[#072118]/90 p-9 sm:p-11 rounded-[2rem] shadow-2xl border border-amber-200/20 text-center space-y-7 animate-in fade-in zoom-in duration-500">
+          <div className="w-20 h-20 bg-amber-400/10 text-amber-300 rounded-full flex items-center justify-center mx-auto border border-amber-300/25">
+            {approvalStatus === "pending" ? <Activity size={38} /> : <Lock size={38} />}
           </div>
-          <div className="space-y-4">
+          <div className="space-y-3">
             <h1 className="text-2xl font-black text-white">
               {isBlocked
                 ? "계정 접근 차단됨"
                 : approvalStatus === "pending"
-                ? "승인 대기 중"
+                ? "원장님 전용 공간 승인 확인 중"
                 : "접근 제한됨"}
             </h1>
-            <p className="text-white/50 font-medium">
+            <p className="text-sm text-white/70 leading-relaxed break-keep">
               {isBlocked
                 ? "보안 정책 또는 퇴사 처리로 인해 해당 계정의 접근이 차단되었습니다. 소속 원장님 또는 관리자에게 문의해주세요."
                 : approvalStatus === "pending"
-                ? "관리자가 원장님의 가입 신청을 확인 중입니다. 승인이 완료되면 모든 서비스를 이용하실 수 있습니다."
-                : "죄송합니다. 계정은 접근이 거부되었습니다. 마스터에게 문의해주세요."}
+                ? "안정위 원장 팀이 원장님의 가입 신청을 확인하고 있습니다. 보통 진료 마감 후 당일 안에 승인되며, 기다리시는 동안 5초 체험 화면을 먼저 둘러보실 수 있습니다."
+                : "죄송합니다. 계정은 접근이 거부되었습니다. 대표 연락처(010-8877-0508)로 문의해주세요."}
             </p>
           </div>
+          {approvalStatus === "pending" && !isBlocked && (
+            <div className="grid gap-2.5">
+              <a
+                href="https://bareunstarter.com/#sandbox"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3.5 bg-amber-300 hover:bg-amber-200 text-[#071A12] rounded-2xl font-black text-sm transition-all"
+              >
+                승인 전 바른 아지트 5초 미리 체험하기 ↗
+              </a>
+              <div className="grid grid-cols-2 gap-2.5">
+                <a
+                  href="https://bareunstarter.com/consulting"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="py-3 bg-white/10 hover:bg-white/15 text-white rounded-xl font-bold text-xs transition-all"
+                >
+                  바른컨설팅 7기 보기
+                </a>
+                <a
+                  href="sms:01088770508"
+                  className="py-3 bg-emerald-800/70 hover:bg-emerald-700/80 text-emerald-100 rounded-xl font-bold text-xs transition-all"
+                >
+                  빠른 승인 문자 (010-8877-0508)
+                </a>
+              </div>
+            </div>
+          )}
           <button
             onClick={() => signOut()}
-            className="w-full py-4 bg-emerald-950 text-white rounded-2xl font-bold hover:bg-emerald-900 transition-all"
+            className="w-full py-3.5 bg-white/5 text-white/75 rounded-2xl font-bold text-sm hover:bg-white/10 transition-all"
           >
             로그아웃
           </button>
